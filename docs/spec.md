@@ -47,3 +47,44 @@
 
 ## Week 2 (later)
 Celery + Beat, WebSockets/SSE live seat map, Next.js + TypeScript frontend, waiting room, rate limiter, CI/CD, AWS deploy, 10k k6 + chaos, Grafana. Policy-RAG support agent in week 4.
+
+## API (Week 1)
+All timestamps are UTC and all money is integer paise. Paths are a proposal until the Monday slice.
+
+| Method | Path | Purpose | Success | Main errors | Idempotency-Key |
+|---|---|---|---|---|---|
+| GET | `/health` | Liveness and readiness (checks Postgres and Redis) | 200 | 503 a dependency is down | No |
+| GET | `/shows` | List shows | 200 | none | No |
+| GET | `/shows/{show_id}/seats` | Seat map for a show (seat, tier, price, status) | 200 | 404 unknown show | No |
+| POST | `/holds` | Hold one or more seats for 5 minutes, all or none; returns a hold token | 201 | 409 a seat is taken; 422 bad seat list; 429 per-user hold limit | Required |
+| DELETE | `/holds/{token}` | Release a hold early | 204 | 404 unknown or expired hold; 403 token belongs to another user | Required |
+| POST | `/bookings` | Confirm a booking for the seats in a hold | 201 | 409 seat already booked; 410 hold expired; 403 wrong hold token; 404 unknown hold | Required |
+| GET | `/bookings/{booking_id}` | Fetch a booking and its status | 200 | 404 unknown booking | No |
+| POST | `/payments` | Start a payment for a hold | 201 | 404 unknown hold; 410 hold expired; 409 payment already exists with different parameters | Required |
+| POST | `/payments/webhook` | Gateway reports the payment result | 200 (a duplicate also returns 200) | 401 bad HMAC signature; 422 bad payload | No (see below) |
+
+Notes:
+- A retry with the same Idempotency-Key and the same body returns the original response. The same key with a different body returns 422.
+- The webhook is the one write without an Idempotency-Key. The gateway calls it, not our client. It is authenticated by an HMAC signature and deduplicated by the gateway's event id, which matches "duplicate webhook -> ignored" in the main flow.
+
+### Assumptions and open questions
+Assumptions (my proposal, not yet decided):
+- The exact paths, and the 403, 410, 429 and 503 codes, are proposals to be confirmed when each endpoint is built.
+
+Open questions for Wednesday (not decisions):
+1. How `POST /bookings` relates to the payment webhook. The main flow says the webhook inserts the bookings. Proposed path: on Monday and Tuesday `POST /bookings` commits directly with no payment, so the endpoint, the hold-token check and the UNIQUE constraint can be built and tested. From Wednesday, bookings are created only by the webhook transaction. `POST /bookings` would then be removed, or would only validate the hold and start the payment. No new endpoint is added for this.
+2. How the client learns the payment result. The client has no way to hear the webhook directly. Options: poll `GET /bookings/{booking_id}` until it exists, with a "no booking yet" answer meaning the payment is pending or failed; or add a payment status endpoint such as `GET /payments/{id}`. The second option adds an endpoint, so it is not in the table above. Week 2 SSE/WebSockets could replace polling.
+
+## Targets
+These are targets, not results. Nothing in this section has been measured.
+
+| Target | Value |
+|---|---|
+| p95 latency, create hold | <= 300 ms |
+| p95 latency, confirm booking | <= 500 ms |
+| Load | 1,000 concurrent virtual users, on my laptop, everything in Docker |
+| Double bookings | 0 |
+| Lost seats | 0 |
+| Hold TTL | 5 minutes |
+
+Real numbers replace these after the first k6 run on Wednesday. Until then, nothing here may be quoted as a result. This section sits alongside "Non-functional targets" above and does not replace it.
