@@ -1,0 +1,80 @@
+import logging
+from http import HTTPStatus
+from typing import Any
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+logger = logging.getLogger("app.errors")
+
+
+def error_response(
+    request: Request,
+    status_code: int,
+    code: str,
+    message: str,
+    details: Any = None,
+    headers: dict[str, str] | None = None,
+) -> JSONResponse:
+    """Every error leaves the API in this one shape."""
+    request_id = getattr(request.state, "request_id", None)
+    error: dict[str, Any] = {
+        "code": code,
+        "message": message,
+        "request_id": request_id,
+    }
+    if details is not None:
+        error["details"] = details
+    # The 500 response is sent outside the request-id middleware, so set the
+    # header here as well.
+    out_headers = {**(headers or {})}
+    if request_id:
+        out_headers["X-Request-ID"] = request_id
+    return JSONResponse({"error": error}, status_code=status_code, headers=out_headers)
+
+
+def _code_for_status(status_code: int) -> str:
+    try:
+        return HTTPStatus(status_code).phrase.lower().replace(" ", "_")
+    except ValueError:
+        return f"http_{status_code}"
+
+
+async def http_exception_handler(
+    request: Request, exc: StarletteHTTPException
+) -> JSONResponse:
+    message = exc.detail if isinstance(exc.detail, str) else "Request failed"
+    return error_response(
+        request,
+        exc.status_code,
+        _code_for_status(exc.status_code),
+        message,
+        headers=dict(exc.headers) if exc.headers else None,
+    )
+
+
+async def validation_exception_handler(
+    request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    # Only field location, message and type: never echo the submitted input.
+    details = [
+        {"loc": list(e["loc"]), "msg": e["msg"], "type": e["type"]}
+        for e in exc.errors()
+    ]
+    return error_response(
+        request, 422, "validation_error", "Request validation failed", details
+    )
+
+
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    # Full traceback goes to the logs only; the client gets a generic message.
+    logger.error("unhandled exception", exc_info=exc)
+    return error_response(request, 500, "internal_error", "Internal server error")
+
+
+def register_error_handlers(app: FastAPI) -> None:
+    app.add_exception_handler(StarletteHTTPException, http_exception_handler)
+    app.add_exception_handler(RequestValidationError, validation_exception_handler)
+    app.add_exception_handler(Exception, unhandled_exception_handler)

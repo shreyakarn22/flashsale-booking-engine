@@ -3,7 +3,14 @@ name = "flashsale-booking-engine"
 version = "0.1.0"
 description = "Flash-sale booking engine"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "asyncpg>=0.32.0",
+    "fastapi>=0.165.1",
+    "pydantic-settings>=2.16.4",
+    "redis>=8.2.0",
+    "sqlalchemy[asyncio]>=2.1.9",
+    "uvicorn>=0.55.0",
+]
 
 [tool.ruff]
 target-version = "py312"
@@ -15,6 +22,19 @@ select = ["E", "F", "I", "B", "UP"]
 
 [dependency-groups]
 dev = [
+    "httpx>=0.29.0",
     "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
     "ruff>=0.17.6",
 ]
+
+[tool.pytest.ini_options]
+# Run async test functions without needing @pytest.mark.asyncio on each one.
+asyncio_mode = "auto"
+# Each async fixture gets its own event loop per test (the safe default).
+asyncio_default_fixture_loop_scope = "function"
+# Only look for tests in tests/ (faster, avoids picking up stray files).
+testpaths = ["tests"]
+# Put the project root on sys.path so `import app` works in tests.
+pythonpath = ["."]
