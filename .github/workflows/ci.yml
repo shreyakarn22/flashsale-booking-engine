@@ -1,0 +1,45 @@
+name: CI
+
+# Run on every push and on every pull request.
+on:
+  push:
+  pull_request:
+
+# The workflow only needs to read the repo. No write access to anything.
+permissions:
+  contents: read
+
+jobs:
+  # lint and test have no "needs:", so GitHub runs them in parallel.
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      # uv reads the Python version from .python-version by itself.
+      # --locked makes this step FAIL if uv.lock is out of date with pyproject.toml.
+      - run: uv sync --locked
+      - run: uv run ruff check
+      - run: uv run ruff format --check
+
+  test:
+    runs-on: ubuntu-latest
+    # No Postgres/Redis yet: the current tests use dependency overrides.
+    # When tests need real databases, add them here, for example:
+    #   services:
+    #     postgres:
+    #       image: postgres:16
+    #       env: { POSTGRES_PASSWORD: ci_dummy_password }
+    #       ports: ["5432:5432"]
+    #       options: >-
+    #         --health-cmd "pg_isready" --health-interval 5s --health-retries 10
+    #     redis:
+    #       image: redis:7
+    #       ports: ["6379:6379"]
+    # and set DATABASE_URL / REDIS_URL under "env:" with dummy values (never real secrets).
+    # (If we use testcontainers instead, no services block is needed: the runner has Docker.)
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --locked
+      - run: uv run pytest -q
