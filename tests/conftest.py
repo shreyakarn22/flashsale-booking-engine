@@ -1,11 +1,15 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 
 import httpx
 import pytest
 from fastapi import FastAPI
+from sqlalchemy.ext.asyncio import AsyncConnection, create_async_engine
+from sqlalchemy.pool import NullPool
 
+from alembic import command
 from app.config import Settings
 from app.main import create_app
+from tests.db_utils import alembic_config, postgres_container
 
 
 @pytest.fixture
@@ -30,3 +34,33 @@ async def client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
     transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
+
+
+@pytest.fixture(scope="session")
+def migrated_pg_url() -> Iterator[str]:
+    """A fresh Postgres 16 container with `alembic upgrade head` already run.
+
+    Session scoped: the container starts once, and only if a test asks for it.
+    This is a plain (sync) fixture on purpose: Alembic's async env.py calls
+    asyncio.run(), which cannot run inside pytest-asyncio's event loop.
+    """
+    with postgres_container() as pg:
+        url = pg.get_connection_url()
+        command.upgrade(alembic_config(url), "head")
+        yield url
+
+
+@pytest.fixture
+async def conn(migrated_pg_url: str) -> AsyncIterator[AsyncConnection]:
+    """A connection inside a transaction that is always rolled back.
+
+    Tests insert what they need; nothing leaks into the next test.
+    """
+    engine = create_async_engine(migrated_pg_url, poolclass=NullPool)
+    async with engine.connect() as connection:
+        transaction = await connection.begin()
+        try:
+            yield connection
+        finally:
+            await transaction.rollback()
+    await engine.dispose()

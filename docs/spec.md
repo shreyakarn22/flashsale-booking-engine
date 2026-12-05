@@ -9,11 +9,14 @@
 - Survives: worker crash mid-payment, Redis restart mid-sale (Postgres unique constraint is the last guard).
 
 ## Entities and states
-- venues, shows, seats (show_id, seat_no, tier, price_paise)
-- holds (id, show_id, seat_ids, user_id, token, expires_at, status)
-- bookings (id, show_id, seat_id, user_id, payment_id, status) with UNIQUE (show_id, seat_id)
-- payments (id, amount_paise, status, idempotency_key UNIQUE)
-- outbox (id, aggregate, event_type, payload, created_at, published_at)
+Implemented in Alembic migration `e1451c4ffa2b` (decision record 003). Ids: BIGINT identity for venues, shows, seats and outbox; UUID for holds, bookings and payments. Money is BIGINT paise; every `*_at` column is `timestamptz` (UTC).
+- venues (id, name)
+- shows (id, venue_id, name, starts_at)
+- seats (id, show_id, seat_no, tier, price_paise) with UNIQUE (show_id, seat_no) and UNIQUE (show_id, id); the second exists so bookings can reference it; price_paise >= 0
+- holds (id, show_id, seat_ids BIGINT[], user_id, token UNIQUE, expires_at, status, created_at); status in active, consumed, released, expired; `user_id` is text with no foreign key (no users table yet); `seat_ids` has no foreign keys (Postgres cannot put one on array elements)
+- bookings (id, show_id, seat_id, user_id, payment_id NULL, status, created_at) with UNIQUE (show_id, seat_id) and a composite foreign key (show_id, seat_id) -> seats (show_id, id); status is `confirmed` only for now; payment_id is NULL for Monday and Tuesday bookings
+- payments (id, hold_id, amount_paise, status, idempotency_key UNIQUE, created_at); hold_id is a foreign key to holds and not unique (a failed payment can be retried); amount_paise >= 0
+- outbox (id, aggregate, event_type, payload JSONB, created_at, published_at NULL until published)
 - Seat: available -> held -> booked (held -> available on expiry/failure)
 - Payment: created -> pending -> succeeded | failed
 
