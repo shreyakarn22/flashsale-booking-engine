@@ -5,12 +5,11 @@
 - Week 1 slice 1b: design doc. API table and Targets in docs/spec.md; docs/architecture.md with component diagram, happy-path sequence and guarantees table. Committed and pushed.
 - Week 1 slice 2 (app part): FastAPI skeleton. App factory with lifespan-owned engine/Redis, typed settings from .env, JSON logs with a validated X-Request-ID, async session dependency, /health (Postgres + Redis), JSON error handlers. 19 tests pass, ruff clean, live /health checked against compose (200; 503 naming redis when Redis stopped), /docs loads. Committed and pushed. Draft decision record: docs/decisions/002.
 - Week 1 slice 2b: GitHub Actions CI written. .github/workflows/ci.yml with parallel lint and test jobs, uv sync --locked, permissions contents: read, no service containers yet. Pinned actions/checkout@v7 and astral-sh/setup-uv@v10.4.2. Verified locally that all 19 tests pass without .env. README badge added.
-- Week 1 slice 3a: schema + Alembic. Async Alembic (alembic/, alembic.ini with no URL), models in app/models/ (7 tables, naming convention, BIGINT/timestamptz type map), one migration `e1451c4ffa2b`. Constraints proven by tests on a real Postgres 16 testcontainer: duplicate booking, duplicate payment key, negative price/amount, invalid status, seat from another show, payment for unknown hold, up/down/up round trip, models match migration. 47 tests pass, ruff clean, up/down/up checked on the compose database. Draft decision record: docs/decisions/003. Spec Entities section updated.
+- Week 1 slice 3a: schema + Alembic. Async Alembic (alembic/, alembic.ini with no URL), models in app/models/ (7 tables, naming convention, BIGINT/timestamptz type map), one migration `e1451c4ffa2b`. Constraints proven by tests on a real Postgres 16 testcontainer: duplicate booking, duplicate payment key, negative price/amount, invalid status, seat from another show, payment for unknown hold, up/down/up round trip, models match migration. 47 tests pass, ruff clean, up/down/up checked on the compose database. Draft decision record: docs/decisions/003. Spec Entities section updated.CI green.
 ## Current slice
-- Week 1 slice 3a: commit and push, confirm CI is green (the test job now needs Docker, which ubuntu-latest has)
-## Next
 - Week 1 slice 3b: seed 1 show x 500 seats, availability query
-## Open questions
+## Next
+- Week 1 slice 4: booking commit with locking (pessimistic vs optimistic), EXPLAIN## Open questions
 1. How POST /bookings relates to the payment webhook (direct commit Mon-Tue, webhook-only from Wed?)
 2. How the client learns the payment result (poll GET /bookings/{id} or add GET /payments/{id})
 3. What clears expired holds in Postgres (assumed: Celery Beat sweep)
