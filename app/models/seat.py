@@ -1,4 +1,12 @@
-from sqlalchemy import CheckConstraint, ForeignKey, Identity, Text, UniqueConstraint
+from sqlalchemy import (
+    CheckConstraint,
+    ForeignKey,
+    Identity,
+    Integer,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
@@ -21,3 +29,6 @@ class Seat(Base):
     seat_no: Mapped[str] = mapped_column(Text)
     tier: Mapped[str] = mapped_column(Text)
     price_paise: Mapped[int]  # BIGINT paise via Base.type_annotation_map
+    # Optimistic locking counter. Explicit Integer: a bare Mapped[int] would be
+    # BIGINT here (see Base.type_annotation_map).
+    version: Mapped[int] = mapped_column(Integer, server_default=text("0"))

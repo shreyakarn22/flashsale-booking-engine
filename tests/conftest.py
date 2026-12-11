@@ -1,9 +1,11 @@
 from collections.abc import AsyncIterator, Iterator
+from dataclasses import dataclass
 
 import httpx
 import pytest
 from fastapi import FastAPI
-from sqlalchemy.ext.asyncio import AsyncConnection, create_async_engine
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from alembic import command
@@ -64,3 +66,81 @@ async def conn(migrated_pg_url: str) -> AsyncIterator[AsyncConnection]:
         finally:
             await transaction.rollback()
     await engine.dispose()
+
+
+@dataclass(frozen=True)
+class CommittedShow:
+    """A show whose rows are really committed, plus the engine that made them."""
+
+    engine: AsyncEngine
+    show_id: int
+    seat_ids: list[int]  # 20 seats of `show_id`, in id order
+    other_show_seat_id: int  # a seat that belongs to a different show
+
+
+@pytest.fixture
+async def committed_show(migrated_pg_url: str) -> AsyncIterator[CommittedShow]:
+    """Committed data on many connections, for the concurrency tests.
+
+    Unlike `conn`, nothing is rolled back, so the fixture deletes its own rows
+    afterwards. The pool is capped at 40 connections (Postgres allows 100) and
+    does not overflow, so 100 concurrent tasks queue for a connection.
+    """
+    engine = create_async_engine(
+        migrated_pg_url, pool_size=40, max_overflow=0, pool_timeout=120
+    )
+    venue_id = show_ids = None
+    try:
+        async with engine.begin() as c:
+            venue_id = (
+                await c.execute(
+                    text("INSERT INTO venues (name) VALUES ('Test venue') RETURNING id")
+                )
+            ).scalar_one()
+            show_ids = [
+                (
+                    await c.execute(
+                        text(
+                            "INSERT INTO shows (venue_id, name, starts_at) "
+                            "VALUES (:v, :n, now() + interval '30 days') RETURNING id"
+                        ),
+                        {"v": venue_id, "n": name},
+                    )
+                ).scalar_one()
+                for name in ("Main show", "Other show")
+            ]
+            seat_ids = sorted(
+                (
+                    await c.execute(
+                        text(
+                            "INSERT INTO seats (show_id, seat_no, tier, price_paise) "
+                            "SELECT :s, 'S' || g, 'gold', 250000 "
+                            "FROM generate_series(1, 20) AS g RETURNING id"
+                        ),
+                        {"s": show_ids[0]},
+                    )
+                ).scalars()
+            )
+            other_seat = (
+                await c.execute(
+                    text(
+                        "INSERT INTO seats (show_id, seat_no, tier, price_paise) "
+                        "VALUES (:s, 'X1', 'gold', 250000) RETURNING id"
+                    ),
+                    {"s": show_ids[1]},
+                )
+            ).scalar_one()
+        yield CommittedShow(engine, show_ids[0], seat_ids, other_seat)
+    finally:
+        if show_ids:
+            async with engine.begin() as c:
+                params = {"ids": show_ids, "v": venue_id}
+                await c.execute(
+                    text("DELETE FROM bookings WHERE show_id = ANY(:ids)"), params
+                )
+                await c.execute(
+                    text("DELETE FROM seats WHERE show_id = ANY(:ids)"), params
+                )
+                await c.execute(text("DELETE FROM shows WHERE id = ANY(:ids)"), params)
+                await c.execute(text("DELETE FROM venues WHERE id = :v"), params)
+        await engine.dispose()

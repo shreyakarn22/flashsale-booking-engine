@@ -10,6 +10,24 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 logger = logging.getLogger("app.errors")
 
 
+class BookingError(Exception):
+    """Base class for domain errors raised by the booking service."""
+
+
+class SeatAlreadyBooked(BookingError):
+    def __init__(self, seat_ids: list[int] | tuple[int, ...]):
+        self.seat_ids = tuple(seat_ids)
+        super().__init__(f"seats already booked: {list(self.seat_ids)}")
+
+
+class SeatNotFound(BookingError):
+    """A requested seat does not exist in this show."""
+
+    def __init__(self, seat_ids: list[int] | tuple[int, ...]):
+        self.seat_ids = tuple(seat_ids)
+        super().__init__(f"seats not found in this show: {list(self.seat_ids)}")
+
+
 def error_response(
     request: Request,
     status_code: int,
