@@ -9,10 +9,11 @@
 - Week 1 slice 3b: seed + availability query. `uv run python -m app.seed` (app/seed.py) creates 1 venue ("Wankhede Stadium"), 1 show ("IPL final", starts 30 days after first run) and 500 seats (A1..J50; A-B platinum 500000, C-F gold 250000, G-J silver 100000 paise, made-up demo prices) in one transaction; running it again changes nothing. `list_seat_availability(db, show_id)` in app/repositories/seats.py LEFT JOINs seats to bookings on show_id and seat_id and returns frozen `SeatAvailability` rows in id order. 19 new tests on the real Postgres container (seed counts, idempotency, tiers, availability, show scoping); 66 tests pass, ruff clean. Ran the CLI twice on the compose database: 1 / 1 / 500 both times.
 - Week 1 slice 4a: `book_seats` service (app/services/booking.py) and SQL in app/repositories/bookings.py. Pessimistic (FOR UPDATE) and optimistic (seat version) strategies behind `BOOKING_LOCK_STRATEGY`, work inside a SAVEPOINT, unique violation mapped to `SeatAlreadyBooked`, service never commits. Draft decision record: docs/decisions/004.
 - Week 1 slice 4b: EXPLAIN (ANALYZE, BUFFERS) on about 100k seats and 50k bookings in a scratch database (now dropped). Notes in docs/notes/4b-explain.md, raw output in docs/notes/4b-explain-raw.md, scripts in scripts/. Acceptance 4: no Seq Scan on a real table that an index would fix, so no migration. Dev database still has 500 seats. 101 tests pass, ruff check and format clean.
+- Week 1 slice 5: HTTP endpoints. 5a: GET /shows (one query, seats_total and seats_available), GET /shows/{id}/seats (status available | booked; held comes with Redis), GET /bookings/{id}. 5b: POST /bookings (body show_id, seat_ids 1 to 6 unique, user_id; header Idempotency-Key required). The route owns the transaction; 201, 409 with seat ids, 404, 422. Idempotency in a new table `idempotency_keys` (migration b3f8a2c6d914, model app/models/idempotency_key.py): insert-first guard keyed by (user_id, key), response stored as exact text and replayed byte-identical, only successes stored. 163 tests pass, ruff clean. 100 concurrent POSTs for one seat give 1x201 and 99x409 for both strategies with a warmed pool; same key 10 and 100 times at once gives one booking. Draft decision record: docs/decisions/005. Break-it drills run (see the report).
 ## Current slice
-- Week 1 slice 4b: commit and push, confirm CI is green
+- Week 1 slice 5: commit the sub-slices and confirm CI is green
 ## Next
-- Week 1 slice 5
+- Week 1 slice 6 (see docs/spec.md)
 ## Open questions
 1. How POST /bookings relates to the payment webhook (direct commit Mon-Tue, webhook-only from Wed?)
 2. How the client learns the payment result (poll GET /bookings/{id} or add GET /payments/{id})
@@ -21,5 +22,7 @@
 5. Foreign key columns have no indexes yet (shows.venue_id, holds.show_id, payments.hold_id, bookings.payment_id). Add them when a query needs them.
 6. The seed finds the venue and show by name, and neither has a UNIQUE constraint. Two seed runs at the same moment could create duplicates (seats are safe: UNIQUE show_id + seat_no). Fine for a one-person CLI; revisit if seeding ever runs from CI or deploy scripts.
 7. The 100-user pessimistic test is timing-dependent (the connection pool starts cold, so the race is not forced). Optional fix: pre-open the pool connections before the barrier. k6 is the real proof.
+8. Old idempotency keys are never deleted. They need a TTL cleanup (candidate for the Celery Beat job later).
+9. The browser frontend (week 2, Next.js) will call this API from another origin, so the API will need CORS.
 ## Deferred to end of week 1
-- Day 1 quiz (5 questions); rewrite decision records 001, 002 and 003 in my own words
+- Day 1 quiz (5 questions); rewrite decision records 001, 002, 003, 004 and 005 in my own words
