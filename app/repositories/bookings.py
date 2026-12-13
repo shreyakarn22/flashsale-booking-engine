@@ -87,3 +87,26 @@ async def insert_bookings(
     return sorted(
         (BookingRow(id=r.id, seat_id=r.seat_id) for r in rows), key=lambda r: r.seat_id
     )
+
+
+@dataclass(frozen=True)
+class BookingDetail:
+    id: uuid.UUID
+    show_id: int
+    seat_id: int
+    user_id: str
+    status: str
+    payment_id: uuid.UUID | None
+
+
+async def get_booking(db: AsyncSession, booking_id: uuid.UUID) -> BookingDetail | None:
+    stmt = select(
+        Booking.id,
+        Booking.show_id,
+        Booking.seat_id,
+        Booking.user_id,
+        Booking.status,
+        Booking.payment_id,
+    ).where(Booking.id == booking_id)
+    row = (await db.execute(stmt)).first()
+    return BookingDetail(*row) if row else None

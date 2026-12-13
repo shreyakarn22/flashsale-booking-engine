@@ -1,11 +1,18 @@
+import asyncio
 from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 import httpx
 import pytest
 from fastapi import FastAPI
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncConnection,
+    AsyncEngine,
+    async_sessionmaker,
+    create_async_engine,
+)
 from sqlalchemy.pool import NullPool
 
 from alembic import command
@@ -135,6 +142,9 @@ async def committed_show(migrated_pg_url: str) -> AsyncIterator[CommittedShow]:
         if show_ids:
             async with engine.begin() as c:
                 params = {"ids": show_ids, "v": venue_id}
+                # The API tests leave idempotency keys behind; the container is
+                # throwaway, so clear them all.
+                await c.execute(text("DELETE FROM idempotency_keys"))
                 await c.execute(
                     text("DELETE FROM bookings WHERE show_id = ANY(:ids)"), params
                 )
@@ -144,3 +154,42 @@ async def committed_show(migrated_pg_url: str) -> AsyncIterator[CommittedShow]:
                 await c.execute(text("DELETE FROM shows WHERE id = ANY(:ids)"), params)
                 await c.execute(text("DELETE FROM venues WHERE id = :v"), params)
         await engine.dispose()
+
+
+async def warm_pool(engine: AsyncEngine, size: int = 40) -> None:
+    """Open `size` connections at once, then give them all back.
+
+    A cold pool opens connections one by one while requests wait, which hides
+    races. After this, every request finds a ready connection and they overlap.
+    """
+    conns = await asyncio.gather(*(engine.connect() for _ in range(size)))
+    for c in conns:
+        await c.close()
+
+
+@asynccontextmanager
+async def build_api(
+    world: CommittedShow, strategy: str = "pessimistic"
+) -> AsyncIterator[httpx.AsyncClient]:
+    """The real ASGI app, wired to the committed test database.
+
+    ASGITransport does not run the lifespan, so the session factory the
+    lifespan would create is set by hand, on the world's 40-connection pool.
+    """
+    settings = Settings(
+        _env_file=None,
+        database_url="postgresql+asyncpg://u:p@127.0.0.1:5432/unused",
+        redis_url="redis://127.0.0.1:6379/0",
+        booking_lock_strategy=strategy,
+    )
+    app = create_app(settings)
+    app.state.session_factory = async_sessionmaker(world.engine, expire_on_commit=False)
+    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        yield c
+
+
+@pytest.fixture
+async def api(committed_show: CommittedShow) -> AsyncIterator[httpx.AsyncClient]:
+    async with build_api(committed_show) as c:
+        yield c

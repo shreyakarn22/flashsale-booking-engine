@@ -1,0 +1,45 @@
+import uuid
+from typing import Annotated
+
+from pydantic import BaseModel, Field, field_validator
+
+MAX_SEATS_PER_BOOKING = 6
+MAX_BIGINT = 2**63 - 1  # a larger id would make Postgres fail with a 500
+
+SeatId = Annotated[int, Field(ge=1, le=MAX_BIGINT)]
+
+
+class BookingCreate(BaseModel):
+    show_id: Annotated[int, Field(ge=1, le=MAX_BIGINT)]
+    seat_ids: Annotated[
+        list[SeatId], Field(min_length=1, max_length=MAX_SEATS_PER_BOOKING)
+    ]
+    # Text, no auth yet. NUL is rejected because Postgres text cannot hold it.
+    user_id: Annotated[str, Field(min_length=1, max_length=128, pattern=r"^[^\x00]+$")]
+
+    @field_validator("seat_ids")
+    @classmethod
+    def seat_ids_are_unique(cls, value: list[int]) -> list[int]:
+        if len(set(value)) != len(value):
+            raise ValueError("seat_ids must be unique")
+        return value
+
+
+class BookedSeat(BaseModel):
+    id: uuid.UUID
+    seat_id: int
+
+
+class BookingsCreated(BaseModel):
+    show_id: int
+    user_id: str
+    bookings: list[BookedSeat]
+
+
+class BookingOut(BaseModel):
+    id: uuid.UUID
+    show_id: int
+    seat_id: int
+    user_id: str
+    status: str
+    payment_id: uuid.UUID | None

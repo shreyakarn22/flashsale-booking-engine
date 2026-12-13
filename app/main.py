@@ -3,7 +3,9 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.api.bookings import router as bookings_router
 from app.api.health import router as health_router
+from app.api.shows import router as shows_router
 from app.config import Settings, get_settings
 from app.db import create_engine, create_redis, create_session_factory
 from app.errors import register_error_handlers
@@ -30,5 +32,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Flash-sale booking engine", lifespan=lifespan)
     app.add_middleware(RequestIdMiddleware)
     register_error_handlers(app)
+    # Routes read the booking strategy from here, not from the .env cache.
+    app.state.settings = settings
     app.include_router(health_router)
+    app.include_router(shows_router)
+    app.include_router(bookings_router)
     return app

@@ -16,6 +16,7 @@ APP_TABLES = {
     "bookings",
     "payments",
     "outbox",
+    "idempotency_keys",
 }
 
 

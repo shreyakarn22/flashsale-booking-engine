@@ -131,6 +131,31 @@ async def test_duplicate_payment_idempotency_key_fails(conn: AsyncConnection):
     )
 
 
+INSERT_KEY = (
+    "INSERT INTO idempotency_keys (user_id, key, request_hash) VALUES (:u, :k, 'h')"
+)
+
+
+async def test_duplicate_idempotency_key_for_same_user_fails(conn: AsyncConnection):
+    await conn.execute(text(INSERT_KEY), {"u": "u1", "k": "k1"})
+
+    await assert_rejected(conn, "pk_idempotency_keys", INSERT_KEY, u="u1", k="k1")
+
+
+async def test_same_idempotency_key_for_different_users_is_allowed(
+    conn: AsyncConnection,
+):
+    await conn.execute(text(INSERT_KEY), {"u": "u1", "k": "k1"})
+    await conn.execute(text(INSERT_KEY), {"u": "u2", "k": "k1"})
+
+
+async def test_empty_or_oversized_idempotency_key_fails(conn: AsyncConnection):
+    for bad_key in ("", "x" * 256):
+        await assert_rejected(
+            conn, "ck_idempotency_keys_key_length", INSERT_KEY, u="u1", k=bad_key
+        )
+
+
 async def test_negative_seat_price_fails(conn: AsyncConnection):
     show = await make_show(conn)
 
