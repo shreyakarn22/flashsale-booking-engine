@@ -16,6 +16,13 @@ At the start of every session, read docs/progress.md. Read docs/spec.md only for
 - Never invent benchmark or load-test numbers; only report what was actually run.
 - Don't run git commit or git push; tell me the commands and I'll run them myself.
 
+## Block workflow
+For a block of several sub-slices:
+- **Plan.** Reply with a plan of at most 10 bullets: files, the decisions with 1-2 alternatives each, the test list, and 3 break-it drills (the edit, what I predict fails, why). Then stop for my OK.
+- **Build.** After my OK, build all sub-slices in order, tests first, running pytest and ruff after each. Commit nothing. Keep going unless a test fails twice for the same reason, a decision differs from the plan, or a file outside the constraints needs touching.
+- **Drills.** When tests are green, run each drill yourself, one at a time: copy the file to a backup, make the edit, run the tests, record which failed, restore the file from the backup and confirm it is byte-identical, then delete the backup. Never use git restore for this. Report a table: drill | predicted | actual | match.
+- **Finish.** Run `uv run pre-commit run --all-files` before reporting. Then report: a summary of at most 10 lines, `git diff --stat`, the final pytest line, the drill table, and ONE PowerShell block with explicit `git add` and `git commit` lines per sub-slice (do not run them).
+
 ## Stack and conventions
 - Python 3.12 via uv, FastAPI, async SQLAlchemy 2.x, Alembic, Postgres 16, Redis 7 (both in Docker Compose), Celery from week 2, Next.js + TypeScript in week 2.
 - Tests: pytest, pytest-asyncio, Hypothesis, testcontainers. Lint/format: ruff.
