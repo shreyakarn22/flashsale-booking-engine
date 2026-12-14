@@ -10,10 +10,11 @@
 - Week 1 slice 4a: `book_seats` service (app/services/booking.py) and SQL in app/repositories/bookings.py. Pessimistic (FOR UPDATE) and optimistic (seat version) strategies behind `BOOKING_LOCK_STRATEGY`, work inside a SAVEPOINT, unique violation mapped to `SeatAlreadyBooked`, service never commits. Draft decision record: docs/decisions/004.
 - Week 1 slice 4b: EXPLAIN (ANALYZE, BUFFERS) on about 100k seats and 50k bookings in a scratch database (now dropped). Notes in docs/notes/4b-explain.md, raw output in docs/notes/4b-explain-raw.md, scripts in scripts/. Acceptance 4: no Seq Scan on a real table that an index would fix, so no migration. Dev database still has 500 seats. 101 tests pass, ruff check and format clean.
 - Week 1 slice 5: HTTP endpoints. 5a: GET /shows (one query, seats_total and seats_available), GET /shows/{id}/seats (status available | booked; held comes with Redis), GET /bookings/{id}. 5b: POST /bookings (body show_id, seat_ids 1 to 6 unique, user_id; header Idempotency-Key required). The route owns the transaction; 201, 409 with seat ids, 404, 422. Idempotency in a new table `idempotency_keys` (migration b3f8a2c6d914, model app/models/idempotency_key.py): insert-first guard keyed by (user_id, key), response stored as exact text and replayed byte-identical, only successes stored. 163 tests pass, ruff clean. 100 concurrent POSTs for one seat give 1x201 and 99x409 for both strategies with a warmed pool; same key 10 and 100 times at once gives one booking. Draft decision record: docs/decisions/005. Break-it drills run (see the report).
+- Week 1 Block B (slices 6, 6b, 6c): Redis layer. 6: POST /holds (one Lua script, all or none, per-user limit of 6, one expiry computed from Redis TIME, Idempotency-Key replay), DELETE /holds/{token} (compare-and-delete, always 204), seat map marks `held` with one MGET and returns `{holds_known, seats}` (breaking change to the response shape), POST /bookings takes an optional `hold_token` (410 hold_expired, 403 hold_mismatch, hold consumed after the commit) and the direct path refuses held seats (409 seat_held). 6b: waiting room (zset per show, counter score, POST /shows/{id}/queue, GET /shows/{id}/queue/{user_id}, `admit_next`, admitter task in the app lifespan with a Redis lock, WAITING_ROOM_REQUIRED). 6c: Lua token bucket as a FastAPI dependency on POST /holds, POST /bookings and the queue join (429 + Retry-After, fails open). Tests use a Redis 7 testcontainer with FLUSHDB per test. All tests pass, ruff clean. Draft decision record: docs/decisions/006. Break-it drills run (see the report). No dependency was added.
 ## Current slice
-- Week 1 slice 5: commit the sub-slices and confirm CI is green
+- Block B: commit the two commits and confirm CI is green (CI runners have Docker, so testcontainers work there)
 ## Next
-- Week 1 slice 6 (see docs/spec.md)
+- Week 1 slice 7: mock payment, signed webhook, outbox (see docs/spec.md)
 ## Open questions
 1. How POST /bookings relates to the payment webhook (direct commit Mon-Tue, webhook-only from Wed?)
 2. How the client learns the payment result (poll GET /bookings/{id} or add GET /payments/{id})
@@ -24,5 +25,10 @@
 7. The 100-user pessimistic test is timing-dependent (the connection pool starts cold, so the race is not forced). Optional fix: pre-open the pool connections before the barrier. k6 is the real proof.
 8. Old idempotency keys are never deleted. They need a TTL cleanup (candidate for the Celery Beat job later).
 9. The browser frontend (week 2, Next.js) will call this API from another origin, so the API will need CORS.
+10. Rate limiting by body `user_id` can be spoofed (no auth). Follow-up: a per-IP bucket next to it.
+11. A seat booked in Postgres between the hold's Postgres check and its Redis script can still get a hold. Booking it then fails on the unique constraint; the hold runs out by TTL.
+12. docs/spec.md still says DELETE /holds gives 404/403 and POST /holds gives 429 for the hold limit. The code gives 204 always and 409 hold_limit_exceeded. Update the spec table when the constraints allow.
+13. One test run hung once for over 10 minutes and did not repeat on three later full runs. Cause not found. If it returns, run `uv run pytest -v -x` to see which test it stops on.
+14. The admitter loop runs in every app process. The Redis lock keeps the rate right, but it moves to Celery Beat next block.
 ## Deferred to end of week 1
-- Day 1 quiz (5 questions); rewrite decision records 001, 002, 003, 004 and 005 in my own words
+- Day 1 quiz (5 questions); rewrite decision records 001, 002, 003, 004, 005 and 006 in my own words
