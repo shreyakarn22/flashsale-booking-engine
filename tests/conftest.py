@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import httpx
 import pytest
 from fastapi import FastAPI
+from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
     AsyncConnection,
@@ -14,6 +15,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 from sqlalchemy.pool import NullPool
+from testcontainers.community.redis import RedisContainer
 
 from alembic import command
 from app.config import Settings
@@ -73,6 +75,26 @@ async def conn(migrated_pg_url: str) -> AsyncIterator[AsyncConnection]:
         finally:
             await transaction.rollback()
     await engine.dispose()
+
+
+@pytest.fixture(scope="session")
+def redis_server_url() -> Iterator[str]:
+    """A throwaway Redis 7 container, started once and only if a test asks."""
+    with RedisContainer("redis:7") as container:
+        host = container.get_container_host_ip()
+        yield f"redis://{host}:{container.get_exposed_port(6379)}/0"
+
+
+@pytest.fixture
+async def redis_client(redis_server_url: str) -> AsyncIterator[Redis]:
+    """A client on the shared container, with an empty database per test."""
+    client = Redis.from_url(redis_server_url)
+    await client.flushdb()
+    try:
+        yield client
+    finally:
+        await client.flushdb()
+        await client.aclose()
 
 
 @dataclass(frozen=True)
@@ -169,27 +191,36 @@ async def warm_pool(engine: AsyncEngine, size: int = 40) -> None:
 
 @asynccontextmanager
 async def build_api(
-    world: CommittedShow, strategy: str = "pessimistic"
+    world: CommittedShow,
+    strategy: str = "pessimistic",
+    *,
+    redis: Redis,
+    **overrides,
 ) -> AsyncIterator[httpx.AsyncClient]:
-    """The real ASGI app, wired to the committed test database.
+    """The real ASGI app, wired to the committed test database and a Redis.
 
-    ASGITransport does not run the lifespan, so the session factory the
-    lifespan would create is set by hand, on the world's 40-connection pool.
+    ASGITransport does not run the lifespan, so the session factory and Redis
+    client the lifespan would create are set by hand. `overrides` are extra
+    Settings fields. The rate limiter is off unless a test turns it on.
     """
     settings = Settings(
         _env_file=None,
         database_url="postgresql+asyncpg://u:p@127.0.0.1:5432/unused",
         redis_url="redis://127.0.0.1:6379/0",
         booking_lock_strategy=strategy,
+        **{"rate_limit_enabled": False, **overrides},
     )
     app = create_app(settings)
     app.state.session_factory = async_sessionmaker(world.engine, expire_on_commit=False)
+    app.state.redis = redis
     transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
 
 
 @pytest.fixture
-async def api(committed_show: CommittedShow) -> AsyncIterator[httpx.AsyncClient]:
-    async with build_api(committed_show) as c:
+async def api(
+    committed_show: CommittedShow, redis_client: Redis
+) -> AsyncIterator[httpx.AsyncClient]:
+    async with build_api(committed_show, redis=redis_client) as c:
         yield c

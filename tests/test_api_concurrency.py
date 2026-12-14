@@ -32,7 +32,7 @@ async def fire_together(
 
 @pytest.mark.parametrize("strategy", ["pessimistic", "optimistic"])
 async def test_100_posts_for_one_seat_give_one_201_and_99_409(
-    committed_show: CommittedShow, strategy: str
+    committed_show: CommittedShow, strategy: str, redis_client
 ):
     w = committed_show
     # Warm pool: without it the connections open one by one and the requests
@@ -46,7 +46,7 @@ async def test_100_posts_for_one_seat_give_one_201_and_99_409(
         for i in range(100)
     ]
 
-    async with build_api(w, strategy) as client:
+    async with build_api(w, strategy, redis=redis_client) as client:
         responses = await fire_together(client, requests)
 
     assert Counter(r.status_code for r in responses) == {201: 1, 409: 99}
@@ -72,13 +72,13 @@ async def test_100_posts_for_one_seat_give_one_201_and_99_409(
 
 @pytest.mark.parametrize("strategy", ["pessimistic", "optimistic"])
 async def test_one_key_sent_100_times_at_once_gives_one_booking(
-    committed_show: CommittedShow, strategy: str
+    committed_show: CommittedShow, strategy: str, redis_client
 ):
     w = committed_show
     await warm_pool(w.engine, 40)
     payload = {"show_id": w.show_id, "seat_ids": w.seat_ids[:3], "user_id": "same-user"}
 
-    async with build_api(w, strategy) as client:
+    async with build_api(w, strategy, redis=redis_client) as client:
         responses = await fire_together(client, [(payload, "one-key")] * 100)
 
     assert {r.status_code for r in responses} == {201}

@@ -58,7 +58,7 @@ async def test_booked_seat_shows_up_in_the_seat_map(
     seat = committed_show.seat_ids[0]
     await api.post(URL, json=body(committed_show, [seat]), headers=key())
 
-    seats = (await api.get(f"/shows/{committed_show.show_id}/seats")).json()
+    seats = (await api.get(f"/shows/{committed_show.show_id}/seats")).json()["seats"]
 
     assert {s["id"]: s["status"] for s in seats}[seat] == "booked"
 
@@ -98,7 +98,7 @@ async def test_a_409_books_nothing_and_stores_no_key(
 
     assert resp.status_code == 409
     assert await booking_count(committed_show) == 1  # only alice's
-    seats = (await api.get(f"/shows/{committed_show.show_id}/seats")).json()
+    seats = (await api.get(f"/shows/{committed_show.show_id}/seats")).json()["seats"]
     assert {s["id"]: s["status"] for s in seats}[free] == "available"
     stored = await scalar(
         committed_show,
@@ -331,7 +331,7 @@ async def test_same_key_sent_10_times_at_once_books_once_with_identical_response
 
 @pytest.mark.parametrize("strategy", ["pessimistic", "optimistic"])
 async def test_the_configured_strategy_is_used(
-    committed_show: CommittedShow, strategy: str, monkeypatch
+    committed_show: CommittedShow, strategy: str, monkeypatch, redis_client
 ):
     used: list[str | None] = []
     import app.services.idempotent_booking as service
@@ -342,7 +342,7 @@ async def test_the_configured_strategy_is_used(
         return await real(db, **kwargs)
 
     monkeypatch.setattr(service, "book_seats", spy)
-    async with build_api(committed_show, strategy) as client:
+    async with build_api(committed_show, strategy, redis=redis_client) as client:
         resp = await client.post(
             URL, json=body(committed_show, [committed_show.seat_ids[0]]), headers=key()
         )

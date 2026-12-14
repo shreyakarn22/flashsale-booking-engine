@@ -13,8 +13,11 @@ other transaction's committed row. Under REPEATABLE READ it would not.
 import hashlib
 import json
 
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.errors import HoldExpired, HoldMismatch, SeatHeld
+from app.repositories import holds as holds_repo
 from app.repositories import idempotency as repo
 from app.schemas.bookings import BookedSeat, BookingsCreated
 from app.services.booking import LockStrategy, book_seats
@@ -24,31 +27,43 @@ class IdempotencyKeyReused(Exception):
     """The same key (for this user) arrived with a different request body."""
 
 
-def hash_request(show_id: int, seat_ids: list[int], user_id: str) -> str:
-    """sha256 of the canonical request. Seat order does not matter."""
-    canonical = json.dumps(
-        {"show_id": show_id, "seat_ids": sorted(seat_ids), "user_id": user_id},
-        sort_keys=True,
-        separators=(",", ":"),
-    )
+def hash_request(
+    show_id: int, seat_ids: list[int], user_id: str, hold_token: str | None = None
+) -> str:
+    """sha256 of the canonical request. Seat order does not matter.
+
+    The token is part of the request only when given, so hashes stored before
+    holds existed still match.
+    """
+    fields: dict = {
+        "show_id": show_id,
+        "seat_ids": sorted(seat_ids),
+        "user_id": user_id,
+    }
+    if hold_token is not None:
+        fields["hold_token"] = hold_token
+    canonical = json.dumps(fields, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
 async def book_idempotently(
     db: AsyncSession,
+    redis: Redis,
     *,
     key: str,
     show_id: int,
     seat_ids: list[int],
     user_id: str,
     strategy: LockStrategy,
+    hold_token: str | None = None,
 ) -> str:
     """Return the exact JSON text of the 201 response (new or replayed).
 
-    Raises IdempotencyKeyReused, SeatAlreadyBooked or SeatNotFound; the caller
-    must roll back on any of them.
+    Raises IdempotencyKeyReused, SeatAlreadyBooked, SeatNotFound, SeatHeld,
+    HoldExpired or HoldMismatch; the caller must roll back on any of them.
+    The hold is NOT consumed here: the caller does that after the commit.
     """
-    request_hash = hash_request(show_id, seat_ids, user_id)
+    request_hash = hash_request(show_id, seat_ids, user_id, hold_token)
 
     if not await repo.claim_key(db, user_id, key, request_hash):
         stored = await repo.get_key(db, user_id, key)
@@ -58,6 +73,21 @@ async def book_idempotently(
         if stored.request_hash != request_hash:
             raise IdempotencyKeyReused(key)
         return stored.response_body
+
+    # Only a fresh request is checked against Redis: a replay returns the stored
+    # answer even though its hold is long gone.
+    if hold_token is None:
+        held = await holds_repo.held_seat_ids(redis, show_id, seat_ids)
+        if held:
+            raise SeatHeld(held)
+    else:
+        outcome = await holds_repo.verify(
+            redis, token=hold_token, show_id=show_id, user_id=user_id, seat_ids=seat_ids
+        )
+        if outcome == "expired":
+            raise HoldExpired(hold_token)
+        if outcome == "mismatch":
+            raise HoldMismatch(hold_token)
 
     rows = await book_seats(
         db, show_id=show_id, seat_ids=seat_ids, user_id=user_id, strategy=strategy

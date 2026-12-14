@@ -96,7 +96,8 @@ async def test_seat_map_shape_and_order(
     resp = await api.get(f"/shows/{committed_show.show_id}/seats")
 
     assert resp.status_code == 200
-    seats = resp.json()
+    assert resp.json()["holds_known"] is True
+    seats = resp.json()["seats"]
     assert [s["id"] for s in seats] == committed_show.seat_ids
     assert set(seats[0]) == {"id", "seat_no", "tier", "price_paise", "status"}
     assert seats[0]["tier"] == "gold"
@@ -110,7 +111,7 @@ async def test_seat_map_marks_booked_seats(
     taken = committed_show.seat_ids[3]
     await book_directly(committed_show, taken)
 
-    seats = (await api.get(f"/shows/{committed_show.show_id}/seats")).json()
+    seats = (await api.get(f"/shows/{committed_show.show_id}/seats")).json()["seats"]
 
     status = {s["id"]: s["status"] for s in seats}
     assert status[taken] == "booked"

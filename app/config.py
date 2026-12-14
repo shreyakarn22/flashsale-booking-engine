@@ -1,6 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,6 +17,21 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     # How booking commits avoid double booking; see app/services/booking.py.
     booking_lock_strategy: Literal["pessimistic", "optimistic"] = "pessimistic"
+
+    # Seat holds (Redis). A float so tests can use a 1 second hold.
+    hold_ttl_seconds: float = Field(default=300.0, gt=0)
+    max_held_seats_per_user: int = Field(default=6, ge=1)
+
+    # Waiting room. Off by default, so older tests and k6 stay valid.
+    waiting_room_required: bool = False
+    admit_per_second: int = Field(default=10, ge=1)
+    admit_ttl_seconds: float = Field(default=300.0, gt=0)
+    admitter_enabled: bool = True
+
+    # Rate limiter: one token bucket per (endpoint, user_id).
+    rate_limit_enabled: bool = True
+    rate_limit_capacity: int = Field(default=30, ge=1)
+    rate_limit_refill_per_second: float = Field(default=5.0, gt=0)
 
 
 @lru_cache

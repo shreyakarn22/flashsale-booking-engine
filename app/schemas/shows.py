@@ -6,7 +6,7 @@ from pydantic import BaseModel
 
 class SeatStatus(StrEnum):
     AVAILABLE = "available"
-    HELD = "held"  # produced once holds live in Redis; never yet
+    HELD = "held"  # read from Redis
     BOOKED = "booked"
 
 
@@ -25,3 +25,9 @@ class SeatOut(BaseModel):
     tier: str
     price_paise: int
     status: SeatStatus
+
+
+class SeatMapOut(BaseModel):
+    # False when Redis could not be read: held seats then show as available.
+    holds_known: bool
+    seats: list[SeatOut]

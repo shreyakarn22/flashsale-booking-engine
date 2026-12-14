@@ -5,6 +5,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from redis.exceptions import RedisError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 logger = logging.getLogger("app.errors")
@@ -26,6 +27,38 @@ class SeatNotFound(BookingError):
     def __init__(self, seat_ids: list[int] | tuple[int, ...]):
         self.seat_ids = tuple(seat_ids)
         super().__init__(f"seats not found in this show: {list(self.seat_ids)}")
+
+
+class SeatHeld(BookingError):
+    """A seat is held in Redis (by somebody else, or by anyone on the direct path)."""
+
+    def __init__(self, seat_ids: list[int] | tuple[int, ...]):
+        self.seat_ids = tuple(seat_ids)
+        super().__init__(f"seats held: {list(self.seat_ids)}")
+
+
+class HoldLimitExceeded(BookingError):
+    """The user would hold more seats in this show than the limit allows."""
+
+
+class HoldExpired(BookingError):
+    """The hold token is unknown, expired, released or no longer owns its seats."""
+
+
+class HoldMismatch(BookingError):
+    """The token exists, but for another user, show or set of seats."""
+
+
+class NotAdmitted(BookingError):
+    """The waiting room is required and this user has not been admitted."""
+
+
+class RateLimited(Exception):
+    """Too many requests for this user and endpoint; retry after N seconds."""
+
+    def __init__(self, retry_after_seconds: int):
+        self.retry_after_seconds = retry_after_seconds
+        super().__init__(f"rate limited, retry after {retry_after_seconds} s")
 
 
 def error_response(
@@ -86,6 +119,23 @@ async def validation_exception_handler(
     )
 
 
+async def rate_limited_handler(request: Request, exc: RateLimited) -> JSONResponse:
+    return error_response(
+        request,
+        429,
+        "rate_limited",
+        "Too many requests",
+        headers={"Retry-After": str(exc.retry_after_seconds)},
+    )
+
+
+async def redis_error_handler(request: Request, exc: RedisError) -> JSONResponse:
+    logger.error("redis unavailable", exc_info=exc)
+    return error_response(
+        request, 503, "redis_unavailable", "A required service is unavailable"
+    )
+
+
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     # Full traceback goes to the logs only; the client gets a generic message.
     logger.error("unhandled exception", exc_info=exc)
@@ -95,4 +145,6 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
+    app.add_exception_handler(RateLimited, rate_limited_handler)
+    app.add_exception_handler(RedisError, redis_error_handler)
     app.add_exception_handler(Exception, unhandled_exception_handler)

@@ -41,3 +41,34 @@ async def list_seat_availability(
     )
     result = await db.execute(stmt)
     return [SeatAvailability(*row) for row in result]
+
+
+@dataclass(frozen=True)
+class SeatStates:
+    missing: list[int]  # not seats of this show
+    booked: list[int]  # already in `bookings`
+
+
+async def seat_states(
+    db: AsyncSession | AsyncConnection, show_id: int, seat_ids: list[int]
+) -> SeatStates:
+    """Which of `seat_ids` do not exist in the show, and which are booked."""
+    found = set(
+        (
+            await db.execute(
+                select(Seat.id).where(Seat.show_id == show_id, Seat.id.in_(seat_ids))
+            )
+        ).scalars()
+    )
+    booked = set(
+        (
+            await db.execute(
+                select(Booking.seat_id).where(
+                    Booking.show_id == show_id, Booking.seat_id.in_(seat_ids)
+                )
+            )
+        ).scalars()
+    )
+    return SeatStates(
+        missing=sorted(set(seat_ids) - found), booked=sorted(booked & found)
+    )

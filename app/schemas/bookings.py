@@ -9,7 +9,9 @@ MAX_BIGINT = 2**63 - 1  # a larger id would make Postgres fail with a 500
 SeatId = Annotated[int, Field(ge=1, le=MAX_BIGINT)]
 
 
-class BookingCreate(BaseModel):
+class SeatSelection(BaseModel):
+    """A user choosing 1 to 6 distinct seats of one show (holds and bookings)."""
+
     show_id: Annotated[int, Field(ge=1, le=MAX_BIGINT)]
     seat_ids: Annotated[
         list[SeatId], Field(min_length=1, max_length=MAX_SEATS_PER_BOOKING)
@@ -23,6 +25,11 @@ class BookingCreate(BaseModel):
         if len(set(value)) != len(value):
             raise ValueError("seat_ids must be unique")
         return value
+
+
+class BookingCreate(SeatSelection):
+    # Optional: without it the booking takes the direct path (seats must not be held).
+    hold_token: Annotated[str, Field(min_length=1, max_length=128)] | None = None
 
 
 class BookedSeat(BaseModel):
