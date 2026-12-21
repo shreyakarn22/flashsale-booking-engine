@@ -9,7 +9,7 @@ from app.db import get_redis, get_session
 from app.errors import error_response
 from app.repositories import shows as shows_repo
 from app.schemas.errors import ErrorResponse
-from app.schemas.queue import QueueJoin, QueueOut
+from app.schemas.queue import QueueJoin, QueueOut, QueueStatsOut
 from app.services import waiting_room
 
 router = APIRouter(tags=["queue"])
@@ -40,6 +40,32 @@ async def join_queue(
         return error_response(request, 404, "show_not_found", "Show not found")
     result = await waiting_room.join(redis, show_id, payload.user_id)
     return QueueOut(status=result.status, position=result.position)
+
+
+# Declared BEFORE /queue/{user_id}: routes match in order, and otherwise
+# "stats" would be read as a user id.
+@router.get(
+    "/shows/{show_id}/queue/stats",
+    summary="How long is the waiting room?",
+    response_model=QueueStatsOut,
+    responses={
+        404: {"model": ErrorResponse, "description": "Unknown show"},
+        503: {"model": ErrorResponse, "description": "Redis is unavailable"},
+    },
+)
+async def queue_stats(
+    show_id: ShowId,
+    request: Request,
+    redis: RedisDep,
+    db: Annotated[AsyncSession, Depends(get_session)],
+):
+    if not await shows_repo.show_exists(db, show_id):
+        return error_response(request, 404, "show_not_found", "Show not found")
+    sizes = await waiting_room.queue_sizes(redis, [show_id])
+    return QueueStatsOut(
+        waiting_count=sizes[show_id],
+        admit_per_second=request.app.state.settings.admit_per_second,
+    )
 
 
 @router.get(

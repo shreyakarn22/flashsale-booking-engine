@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     admit_ttl_seconds: float = Field(default=300.0, gt=0)
     admitter_enabled: bool = True
 
+    # Booking fee in basis points (1000 = 10%), added per seat on top of the
+    # price. Display only until Block C charges it.
+    booking_fee_bps: int = Field(default=1000, ge=0, le=10_000)
+
     # Rate limiter: one token bucket per (endpoint, user_id).
     rate_limit_enabled: bool = True
     rate_limit_capacity: int = Field(default=30, ge=1)

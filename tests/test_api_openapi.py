@@ -5,7 +5,9 @@ import pytest
 
 OPERATIONS = [
     ("/shows", "get"),
+    ("/shows/{show_id}", "get"),
     ("/shows/{show_id}/seats", "get"),
+    ("/shows/{show_id}/queue/stats", "get"),
     ("/bookings/{booking_id}", "get"),
     ("/bookings", "post"),
 ]
@@ -30,7 +32,9 @@ async def test_every_endpoint_has_a_summary_and_a_success_response_model(
 @pytest.mark.parametrize(
     ("path", "method", "codes"),
     [
+        ("/shows/{show_id}", "get", {"404", "422"}),
         ("/shows/{show_id}/seats", "get", {"404", "422"}),
+        ("/shows/{show_id}/queue/stats", "get", {"404", "503"}),
         ("/bookings/{booking_id}", "get", {"404", "422"}),
         ("/bookings", "post", {"404", "409", "422"}),
     ],

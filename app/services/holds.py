@@ -18,6 +18,7 @@ from app.errors import (
     SeatNotFound,
 )
 from app.repositories import holds as repo
+from app.repositories import shows as shows_repo
 from app.repositories.seats import seat_states
 from app.services import waiting_room
 from app.services.idempotent_booking import IdempotencyKeyReused
@@ -57,9 +58,12 @@ async def create_hold(
     fails on the unique constraint.
     """
     ids = sorted(seat_ids)
-    if settings.waiting_room_required and not await waiting_room.is_admitted(
-        redis, show_id, user_id
-    ):
+    # The waiting room is required by the global setting OR by the show's own
+    # switch. The show is only looked up when the setting is off.
+    required = settings.waiting_room_required or await shows_repo.waiting_room_enabled(
+        db, show_id
+    )
+    if required and not await waiting_room.is_admitted(redis, show_id, user_id):
         raise NotAdmitted(user_id)
 
     states = await seat_states(db, show_id, ids)

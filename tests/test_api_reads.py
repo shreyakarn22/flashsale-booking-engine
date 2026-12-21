@@ -37,14 +37,15 @@ async def test_list_shows_has_the_documented_fields(
 
     assert resp.status_code == 200
     show = find(resp.json(), committed_show.show_id)
-    assert set(show) == {
+    # Block C0 added fields (see test_matches_api.py); the original ones stay.
+    assert {
         "id",
         "name",
         "venue_name",
         "starts_at",
         "seats_total",
         "seats_available",
-    }
+    } <= set(show)
     assert show["name"] == "Main show"
     assert show["venue_name"] == "Test venue"
     assert show["seats_total"] == 20
@@ -99,7 +100,8 @@ async def test_seat_map_shape_and_order(
     assert resp.json()["holds_known"] is True
     seats = resp.json()["seats"]
     assert [s["id"] for s in seats] == committed_show.seat_ids
-    assert set(seats[0]) == {"id", "seat_no", "tier", "price_paise", "status"}
+    # Block C0 added fields (see test_matches_api.py); the original ones stay.
+    assert {"id", "seat_no", "tier", "price_paise", "status"} <= set(seats[0])
     assert seats[0]["tier"] == "gold"
     assert seats[0]["price_paise"] == 250000
     assert {s["status"] for s in seats} == {"available"}

@@ -13,6 +13,13 @@ class SeatAvailability:
     tier: str
     price_paise: int
     booked: bool
+    # Stadium position; None for old flat seats.
+    block_code: str | None
+    level: str | None
+    row_label: str | None
+    seat_number: int | None
+    view_score: int | None
+    restricted_view: bool
 
 
 async def list_seat_availability(
@@ -30,6 +37,12 @@ async def list_seat_availability(
             Seat.tier,
             Seat.price_paise,
             Booking.id.is_not(None).label("booked"),
+            Seat.block_code,
+            Seat.level,
+            Seat.row_label,
+            Seat.seat_number,
+            Seat.view_score,
+            Seat.restricted_view,
         )
         # LEFT JOIN: a seat with no booking still comes back, with Booking.id NULL.
         .outerjoin(

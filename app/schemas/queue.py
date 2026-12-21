@@ -16,3 +16,8 @@ class QueueJoin(BaseModel):
 class QueueOut(BaseModel):
     status: QueueState
     position: int | None  # 1 = next to be admitted; null once admitted
+
+
+class QueueStatsOut(BaseModel):
+    waiting_count: int  # people in the waiting room right now
+    admit_per_second: int  # how many are let in every second

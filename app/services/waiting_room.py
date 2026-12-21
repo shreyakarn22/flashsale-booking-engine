@@ -88,6 +88,17 @@ async def get_status(redis: Redis, show_id: int, user_id: str) -> QueueStatus | 
     return None
 
 
+async def queue_sizes(redis: Redis, show_ids: list[int]) -> dict[int, int]:
+    """How many people wait in each show's queue, in ONE round trip."""
+    if not show_ids:
+        return {}
+    async with redis.pipeline(transaction=False) as pipe:
+        for show_id in show_ids:
+            pipe.zcard(queue_key(show_id))
+        sizes = await pipe.execute()
+    return dict(zip(show_ids, (int(n) for n in sizes), strict=True))
+
+
 async def admit_next(redis: Redis, show_id: int, n: int, ttl_ms: int) -> list[str]:
     """Pop the `n` earliest users and mark them admitted for `ttl_ms`."""
     users = await redis.eval(
