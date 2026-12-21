@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Match page</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0F1115}
+a{color:#A99BFF}a:hover{color:#C9C0FF}
+.btn{transition:transform .15s ease,filter .2s}.btn:hover{transform:translateY(-1px);filter:brightness(1.08)}
+.blk{cursor:default}.blk path.fill{transition:opacity .3s ease,filter .2s}.blk:hover path.fill,.blk:focus path.fill{filter:brightness(1.18)}
+.pulse{animation:pulse 1.6s ease-in-out infinite}@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+:focus-visible{outline:2px solid #A99BFF;outline-offset:2px}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #0F1115; color: #ECEEF2; font-family: Inter, system-ui, sans-serif">
+<header style="border-bottom: 1px solid #232833; background: #13161C">
+<div style="max-width: 1240px; margin: 0 auto; padding: 14px 24px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap">
+<a href="Matches.dc.html" style="display: inline-flex; align-items: center; gap: 6px; color: #A3A9B6; text-decoration: none; font-size: 14px; min-height: 44px"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg>All matches</a>
+<span style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px; letter-spacing: -0.02em; margin-left: auto">flash<span style="color: #A99BFF">sale</span></span>
+</div>
+</header>
+<section style="background: #13161C; border-bottom: 1px solid #232833">
+<div style="max-width: 1240px; margin: 0 auto; padding: 28px 24px 32px; display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap">
+<div style="display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: center; gap: 12px">
+<span style="width: 52px; height: 52px; border-radius: 14px; background: #2F6FD6; color: #0F1115; display: inline-flex; align-items: center; justify-content: center; font-weight: 700">MI</span>
+<span style="color: #A3A9B6; font-weight: 600">vs</span>
+<span style="width: 52px; height: 52px; border-radius: 14px; background: #E7C04A; color: #0F1115; display: inline-flex; align-items: center; justify-content: center; font-weight: 700">CSK</span>
+</div>
+<h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 44px; line-height: 1.05; font-weight: 700; letter-spacing: -0.02em">Mumbai vs Chennai</h1>
+<span style="color: #A3A9B6; font-size: 15px">Wankhede Stadium, Mumbai · Sat 20 Dec · 7:30 PM</span>
+</div>
+<span style="display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 999px; background: #2A2440; color: #C9C0FF; font-size: 13px; font-weight: 600"><span class="pulse" style="width: 8px; height: 8px; border-radius: 50%; background: #C9C0FF"></span>High demand · waiting room is on</span>
+</div>
+</section>
+<main style="max-width: 1240px; margin: 0 auto; padding: 28px 24px 56px; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+<section style="flex: 999 1 620px; min-width: 0; background: #171A21; border: 1px solid #262B36; border-radius: 20px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap">
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 600">Stands and prices</h2>
+<span style="font-size: 13px; color: #A3A9B6">All-in, including booking fee</span>
+</div>
+<div role="group" aria-label="Filter by price" style="display: flex; gap: 8px; flex-wrap: wrap">
+<sc-for list="{{prices}}" as="p" hint-placeholder-count="6"><button onClick="{{p.pick}}" aria-pressed="{{p.on}}" style="{{p.style}}"><sc-if value="{{p.hasDot}}" hint-placeholder-val="{{ true }}"><span style="width: 10px; height: 10px; border-radius: 3px; background: {{p.color}}"></span></sc-if>{{p.label}}</button></sc-for>
+</div>
+<svg role="group" aria-label="Wankhede Stadium: twelve blocks in two tiers around the ground" viewBox="0 0 720 520" style="width: 100%; height: auto; display: block">
+<defs><clipPath id="grass2"><ellipse cx="360" cy="260" rx="195" ry="140"></ellipse></clipPath></defs>
+<ellipse cx="360" cy="260" rx="350" ry="254" fill="#13161C" stroke="#262B36" stroke-width="2"></ellipse>
+<ellipse cx="360" cy="260" rx="338" ry="245" fill="none" stroke="#1C2029" stroke-width="6"></ellipse>
+<sc-for list="{{lights}}" as="l" hint-placeholder-count="4"><circle cx="{{l.x}}" cy="{{l.y}}" r="22" fill="#FFF4D6" opacity="0.1"></circle><circle cx="{{l.x}}" cy="{{l.y}}" r="5" fill="#FFF4D6"></circle></sc-for>
+<sc-for list="{{blocks}}" as="b" hint-placeholder-count="12">
+<g class="blk" tabindex="0" onMouseEnter="{{b.hover}}" onFocus="{{b.hover}}" aria-label="{{b.aria}}" role="img">
+<path class="fill" d="{{b.d}}" fill="{{b.fill}}" opacity="{{b.op}}" stroke="{{b.stroke}}" stroke-width="{{b.sw}}"></path>
+<path d="{{b.rowsD}}" fill="none" stroke="#0F1115" stroke-opacity="0.28" stroke-width="1" opacity="{{b.op}}"></path>
+<text x="{{b.tx}}" y="{{b.ty}}" text-anchor="middle" dominant-baseline="middle" fill="{{b.textFill}}" font-family="Inter, sans-serif" font-size="11" font-weight="700" letter-spacing="0.06em" opacity="{{b.op}}">{{b.label}}</text>
+</g>
+</sc-for>
+<ellipse cx="360" cy="260" rx="195" ry="140" fill="#1C4632"></ellipse>
+<g clip-path="url(#grass2)"><sc-for list="{{stripes}}" as="s" hint-placeholder-count="8"><rect x="{{s.x}}" y="110" width="15" height="300" fill="#205239"></rect></sc-for></g>
+<ellipse cx="360" cy="260" rx="183" ry="130" fill="none" stroke="#DDE6EA" stroke-opacity="0.55" stroke-width="1.5"></ellipse>
+<ellipse cx="360" cy="260" rx="104" ry="76" fill="none" stroke="#3A7A58" stroke-width="1.5" stroke-dasharray="5 5"></ellipse>
+<rect x="352" y="226" width="16" height="68" rx="2" fill="#CDB98F"></rect>
+<line x1="349" y1="235" x2="371" y2="235" stroke="#F4EEE0" stroke-width="1"></line><line x1="349" y1="285" x2="371" y2="285" stroke="#F4EEE0" stroke-width="1"></line>
+<rect x="336" y="123" width="48" height="5" rx="1" fill="#ECEEF2"></rect><rect x="336" y="392" width="48" height="5" rx="1" fill="#ECEEF2"></rect>
+</svg>
+<div aria-live="polite" style="min-height: 52px; padding: 12px 16px; border-radius: 14px; background: #1E222B; border: 1px solid #2E3440; display: flex; align-items: center; gap: 16px; flex-wrap: wrap">
+<div style="flex: 1 1 200px; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 700; font-size: 14px">{{info.title}}</span><span style="font-size: 12px; color: #A3A9B6">{{info.sub}}</span></div>
+<sc-if value="{{info.has}}" hint-placeholder-val="{{ false }}"><span style="font-size: 13px; font-weight: 600; color: #F2C46B">View {{info.view}}</span><span style="font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 700">{{info.price}}</span></sc-if>
+</div>
+<span style="font-size: 13px; color: #A3A9B6; line-height: 1.5">Best views are straight behind the bowler’s arm (North Pavilion and South Stand). Upper tiers see the whole field; lower tiers are closer to the action.</span>
+</section>
+<aside style="flex: 1 1 340px; min-width: 300px; display: flex; flex-direction: column; gap: 16px">
+<div style="background: #1E222B; border: 1px solid #2E3440; border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<span style="font-size: 13px; color: #A3A9B6">Waiting room</span>
+<div style="display: flex; align-items: baseline; gap: 8px"><span style="font-family: 'Space Grotesk', sans-serif; font-size: 36px; font-weight: 700">{{waiting}}</span><span style="color: #A3A9B6">fans in line</span></div>
+<span style="font-size: 14px; color: #A3A9B6; line-height: 1.5">We let 50 fans in every second. Your place is fixed the moment you join: refreshing or opening more tabs won’t move you forward or back.</span>
+<a class="btn" href="Queue.dc.html" style="height: 52px; border-radius: 14px; background: #A99BFF; color: #0F1115; font-weight: 700; font-size: 16px; display: flex; align-items: center; justify-content: center; text-decoration: none">Join queue</a>
+<span style="font-size: 13px; color: #A3A9B6; text-align: center">{{seatsLeft}} of 500 seats left</span>
+</div>
+<div style="background: #171A21; border: 1px solid #262B36; border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600">Before you book</h2>
+<ul style="margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: #C5CAD3; line-height: 1.5">
+<li>Up to 6 tickets per person, seated together if available.</li>
+<li>Seats are held for 5 minutes while you pay.</li>
+<li>Prices shown include the 10% booking fee.</li>
+<li>Tickets are non-refundable. Your QR ticket appears in My bookings.</li>
+</ul>
+</div>
+</aside>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1200}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { price: 'All', hover: null, waiting: 4210, left: 386 }; }
+  componentDidMount() { this.t = setInterval(() => this.setState({ waiting: this.state.waiting + Math.floor(Math.random() * 40), left: Math.max(0, this.state.left - (Math.random() < 0.4 ? 1 : 0)) }), 1000); }
+  componentWillUnmount() { clearInterval(this.t); }
+  fmt(n) { return '₹' + n.toLocaleString('en-IN'); }
+  renderVals() {
+    const st = this.state;
+    const pt = (rx, ry, deg) => { const r = deg * Math.PI / 180; return (360 + rx * Math.cos(r)).toFixed(1) + ' ' + (260 + ry * Math.sin(r)).toFixed(1); };
+    const T = { L: [205, 148, 258, 186], U: [266, 192, 330, 238] };
+    const colors = { 1650: '#5B8DEF', 2750: '#4FB3A9', 3850: '#C78BE0', 4950: '#E8906F', 7645: '#E8C27A' };
+    const S = [['North Pavilion', 'PAVILION', -90, true, [7645, 96], [4950, 94]], ['North-East', 'NORTH-EAST', -30, false, [2750, 80], [1650, 76]], ['South-East', 'SOUTH-EAST', 30, false, [2750, 80], [1650, 76]], ['South Stand', 'SOUTH', 90, true, [3850, 90], [2750, 88]], ['South-West', 'SOUTH-WEST', 150, false, [2750, 80], [1650, 76]], ['North-West', 'NORTH-WEST', 210, false, [2750, 80], [0, 76]]];
+    const blocks = [];
+    S.forEach(([name, short, c, straight, L, U]) => [['L', 'Lower', L], ['U', 'Upper', U]].forEach(([t, tn, [price, view]]) => {
+      const [ri, rj, ro, rp] = T[t]; const h = 27; const code = name + t; const sold = price === 0;
+      const d = 'M ' + pt(ro, rp, c - h) + ' A ' + ro + ' ' + rp + ' 0 0 1 ' + pt(ro, rp, c + h) + ' L ' + pt(ri, rj, c + h) + ' A ' + ri + ' ' + rj + ' 0 0 0 ' + pt(ri, rj, c - h) + ' Z';
+      let rowsD = ''; for (let k = 1; k <= 3; k++) { const rx = ri + (ro - ri) * k / 4, ry = rj + (rp - rj) * k / 4; rowsD += 'M ' + pt(rx, ry, c - h + 1.5) + ' A ' + rx + ' ' + ry + ' 0 0 1 ' + pt(rx, ry, c + h - 1.5) + ' '; }
+      const r = c * Math.PI / 180; const mid = (ri + ro) / 2, midy = (rj + rp) / 2;
+      const match = st.price === 'All' || st.price === this.fmt(price); const on = !sold && match; const sel = st.hover === code;
+      blocks.push({ code, d, rowsD, fill: sold ? '#2A2F3A' : colors[price], op: on ? '1' : '0.28', stroke: sel ? '#ECEEF2' : '#0F1115', sw: sel ? '2.5' : '1.5',
+        tx: (360 + mid * Math.cos(r)).toFixed(1), ty: (260 + midy * Math.sin(r)).toFixed(1), label: t === 'U' ? short : (straight ? 'LOWER' : ''), textFill: sold ? '#7D8494' : '#0F1115',
+        aria: name + ' ' + tn + (sold ? ', sold out' : ', ' + this.fmt(price) + ', view ' + view + ' out of 100'),
+        info: { has: !sold, title: name + ' · ' + tn, sub: sold ? 'Sold out' : straight ? 'Straight behind the bowler’s arm' : 'Angled view of the pitch', view: view + '/100', price: sold ? '' : this.fmt(price) },
+        hover: () => this.setState({ hover: code }) });
+    }));
+    const hb = blocks.find((b) => b.code === st.hover);
+    const info = hb ? hb.info : { has: false, title: 'Hover a block', sub: 'See its price and view score.', view: '', price: '' };
+    const lights = [-140, -40, 40, 140].map((a) => { const r = a * Math.PI / 180; return { x: (360 + 356 * Math.cos(r)).toFixed(0), y: (260 + 258 * Math.sin(r)).toFixed(0) }; });
+    const stripes = []; for (let x = 165; x < 560; x += 30) stripes.push({ x });
+    const base = 'display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-radius: 999px; font: 600 14px Inter, sans-serif; cursor: pointer; border: 1px solid ';
+    const prices = ['All', 1650, 2750, 3850, 4950, 7645].map((p) => { const key = p === 'All' ? 'All' : this.fmt(p); return { label: p === 'All' ? 'All prices' : key, color: colors[p] || '', hasDot: p !== 'All', on: String(st.price === key), style: base + (st.price === key ? '#A99BFF; background: #2A2440; color: #ECEEF2' : '#2E3440; background: #171A21; color: #ECEEF2'), pick: () => this.setState({ price: key }) }; });
+    return { blocks, info, lights, stripes, prices, waiting: st.waiting.toLocaleString('en-IN'), seatsLeft: st.left };
+  }
+}
+</script>
+</body>
+</html>

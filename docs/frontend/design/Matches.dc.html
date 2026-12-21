@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Matches</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0F1115}
+a{color:#A99BFF}a:hover{color:#C9C0FF}
+.chip{transition:background-color .2s,border-color .2s,color .2s}
+.card{transition:transform .2s ease,border-color .2s ease}.card:hover{transform:translateY(-3px);border-color:#3A4150}
+.btn{transition:transform .15s ease,filter .2s}.btn:hover{transform:translateY(-1px);filter:brightness(1.08)}
+.pulse{animation:pulse 1.6s ease-in-out infinite}@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+:focus-visible{outline:2px solid #A99BFF;outline-offset:2px}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #0F1115; color: #ECEEF2; font-family: Inter, system-ui, sans-serif">
+<header style="border-bottom: 1px solid #232833; background: #13161C">
+<div style="max-width: 1240px; margin: 0 auto; padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap">
+<span style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px; letter-spacing: -0.02em">flash<span style="color: #A99BFF">sale</span></span>
+<div style="display: flex; align-items: center; gap: 10px; font-size: 14px; color: #A3A9B6">
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="10" r="3"></circle><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"></path></svg>
+<span>All cities</span>
+<span style="width: 1px; height: 18px; background: #2E3440"></span>
+<span>My bookings</span>
+</div>
+</div>
+</header>
+<main style="max-width: 1240px; margin: 0 auto; padding: 32px 24px 56px; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: #A99BFF">Cricket · T20 league</span>
+<h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 40px; font-weight: 700; letter-spacing: -0.02em">Upcoming matches</h1>
+<span style="color: #A3A9B6; font-size: 15px">All prices include booking fees. Up to 6 tickets per person.</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 14px">
+<div role="group" aria-label="City" style="display: flex; gap: 8px; flex-wrap: wrap">
+<sc-for list="{{cities}}" as="c" hint-placeholder-count="4">
+<button class="chip" onClick="{{c.pick}}" aria-pressed="{{c.on}}" style="{{c.style}}">{{c.label}}</button>
+</sc-for>
+</div>
+<div role="group" aria-label="Date" style="display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px">
+<sc-for list="{{dates}}" as="d" hint-placeholder-count="8">
+<button class="chip" onClick="{{d.pick}}" aria-pressed="{{d.on}}" style="{{d.style}}"><span style="font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; opacity: .8">{{d.dow}}</span><span style="font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 600">{{d.day}}</span></button>
+</sc-for>
+</div>
+</div>
+<span style="font-size: 14px; color: #A3A9B6">{{countText}}</span>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px">
+<sc-for list="{{matches}}" as="m" hint-placeholder-count="6">
+<article class="card" style="background: #171A21; border: 1px solid #262B36; border-radius: 18px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
+<span style="{{m.badgeStyle}}"><sc-if value="{{m.live}}" hint-placeholder-val="{{ false }}"><span class="pulse" style="width: 7px; height: 7px; border-radius: 50%; background: currentColor"></span></sc-if>{{m.badge}}</span>
+<span style="font-size: 13px; color: #A3A9B6">{{m.when}}</span>
+</div>
+<div style="display: flex; align-items: center; gap: 12px">
+<span style="{{m.aStyle}}">{{m.a}}</span>
+<span style="font-size: 13px; color: #A3A9B6; font-weight: 600">vs</span>
+<span style="{{m.bStyle}}">{{m.b}}</span>
+<span style="margin-left: 6px; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600; line-height: 1.25">{{m.title}}</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px; font-size: 14px">
+<span>{{m.venue}}</span>
+<span style="color: #A3A9B6">{{m.city}}</span>
+</div>
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-top: 14px; border-top: 1px solid #262B36">
+<div style="display: flex; flex-direction: column"><span style="font-size: 12px; color: #A3A9B6">All-in from</span><span style="font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600">{{m.price}}</span></div>
+<sc-if value="{{m.canBook}}" hint-placeholder-val="{{ true }}"><a class="btn" href="Match.dc.html" style="display: inline-flex; align-items: center; height: 44px; padding: 0 18px; border-radius: 12px; background: #A99BFF; color: #0F1115; font-weight: 600; font-size: 14px; text-decoration: none">{{m.cta}}</a></sc-if>
+<sc-if value="{{m.isSoon}}" hint-placeholder-val="{{ false }}"><button class="btn" onClick="{{m.notify}}" style="{{m.notifyStyle}}">{{m.notifyLabel}}</button></sc-if>
+<sc-if value="{{m.isSold}}" hint-placeholder-val="{{ false }}"><span style="height: 44px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 12px; background: #1E222B; color: #A3A9B6; font-size: 14px; font-weight: 600">Sold out</span></sc-if>
+</div>
+</article>
+</sc-for>
+</div>
+<sc-if value="{{empty}}" hint-placeholder-val="{{ false }}">
+<div style="padding: 40px; border-radius: 18px; border: 1px dashed #2E3440; text-align: center; color: #A3A9B6">No matches for this city and date. Try another date.</div>
+</sc-if>
+<span style="font-size: 12px; color: #7D8494">Prototype data: fixtures, dates and prices are samples.</span>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { city: 'All', date: 'All', notified: {} }; }
+  renderVals() {
+    const st = this.state;
+    const team = { MI: '#2F6FD6', CSK: '#E7C04A', RCB: '#D64545', KKR: '#6B4FB3', RR: '#E0609B', DC: '#3B7FE0', SRH: '#F07A2A', GT: '#2C4A73' };
+    const all = [
+      { id: 1, a: 'MI', b: 'CSK', title: 'Mumbai vs Chennai', venue: 'Wankhede Stadium', city: 'Mumbai', date: '20', when: 'Sat 20 Dec · 7:30 PM', price: '₹1,650', status: 'queue', waiting: '4,210' },
+      { id: 2, a: 'RCB', b: 'KKR', title: 'Bengaluru vs Kolkata', venue: 'M. Chinnaswamy Stadium', city: 'Bengaluru', date: '21', when: 'Sun 21 Dec · 3:30 PM', price: '₹1,980', status: 'fast' },
+      { id: 3, a: 'CSK', b: 'RR', title: 'Chennai vs Rajasthan', venue: 'M. A. Chidambaram Stadium', city: 'Chennai', date: '23', when: 'Tue 23 Dec · 7:30 PM', price: '₹1,430', status: 'soon' },
+      { id: 4, a: 'MI', b: 'DC', title: 'Mumbai vs Delhi', venue: 'Wankhede Stadium', city: 'Mumbai', date: '25', when: 'Thu 25 Dec · 7:30 PM', price: '₹1,650', status: 'open' },
+      { id: 5, a: 'RCB', b: 'SRH', title: 'Bengaluru vs Hyderabad', venue: 'M. Chinnaswamy Stadium', city: 'Bengaluru', date: '27', when: 'Sat 27 Dec · 7:30 PM', price: '₹1,980', status: 'sold' },
+      { id: 6, a: 'CSK', b: 'GT', title: 'Chennai vs Gujarat', venue: 'M. A. Chidambaram Stadium', city: 'Chennai', date: '28', when: 'Sun 28 Dec · 3:30 PM', price: '₹1,430', status: 'open' },
+    ];
+    const chipBase = 'height: 40px; padding: 0 16px; border-radius: 999px; font: 600 14px Inter, sans-serif; cursor: pointer; border: 1px solid ';
+    const on = chipBase + '#A99BFF; background: #A99BFF; color: #0F1115';
+    const off = chipBase + '#2E3440; background: #171A21; color: #ECEEF2';
+    const cities = ['All', 'Mumbai', 'Bengaluru', 'Chennai'].map((c) => ({ label: c === 'All' ? 'All cities' : c, on: String(st.city === c), style: st.city === c ? on : off, pick: () => this.setState({ city: c }) }));
+    const dBase = 'min-width: 60px; height: 64px; padding: 0 10px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; border: 1px solid ';
+    const dates = [['All', 'Any', 'All'], ['20', 'Sat', '20'], ['21', 'Sun', '21'], ['22', 'Mon', '22'], ['23', 'Tue', '23'], ['24', 'Wed', '24'], ['25', 'Thu', '25'], ['26', 'Fri', '26'], ['27', 'Sat', '27'], ['28', 'Sun', '28']].map(([k, dow, day]) => ({ dow, day: k === 'All' ? '·' : day, on: String(st.date === k), style: dBase + (st.date === k ? '#A99BFF; background: #A99BFF; color: #0F1115' : '#2E3440; background: #171A21; color: #ECEEF2'), pick: () => this.setState({ date: k }) }));
+    const badgeBase = 'display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 600; ';
+    const badges = {
+      queue: ['Queue live', 'background: #2A2440; color: #C9C0FF'],
+      fast: ['Filling fast', 'background: #3A2F1A; color: #F2C46B'],
+      soon: ['Opens 6:00 PM today', 'background: #1E222B; color: #A3A9B6'],
+      open: ['On sale', 'background: #17302A; color: #5BD49A'],
+      sold: ['Sold out', 'background: #1E222B; color: #A3A9B6'],
+    };
+    const tb = (t) => 'width: 40px; height: 40px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; font: 700 12px Inter, sans-serif; color: #0F1115; background: ' + team[t];
+    const matches = all.filter((m) => (st.city === 'All' || m.city === st.city) && (st.date === 'All' || m.date === st.date)).map((m) => {
+      const nf = !!st.notified[m.id];
+      const label = m.status === 'queue' ? badges.queue[0] + ' · ' + m.waiting + ' waiting' : badges[m.status][0];
+      return { ...m, badge: label, live: m.status === 'queue', badgeStyle: badgeBase + badges[m.status][1], aStyle: tb(m.a), bStyle: tb(m.b),
+        canBook: m.status === 'queue' || m.status === 'fast' || m.status === 'open', cta: m.status === 'queue' ? 'Join queue' : 'Book tickets',
+        isSoon: m.status === 'soon', isSold: m.status === 'sold',
+        notifyLabel: nf ? 'We’ll remind you' : 'Notify me',
+        notifyStyle: 'height: 44px; padding: 0 16px; border-radius: 12px; font: 600 14px Inter, sans-serif; cursor: pointer; ' + (nf ? 'border: 1px solid #5BD49A; background: #17302A; color: #5BD49A' : 'border: 1px solid #A99BFF; background: transparent; color: #C9C0FF'),
+        notify: () => this.setState({ notified: { ...st.notified, [m.id]: !nf } }) };
+    });
+    return { cities, dates, matches, empty: matches.length === 0, countText: matches.length + (matches.length === 1 ? ' match' : ' matches') };
+  }
+}
+</script>
+</body>
+</html>

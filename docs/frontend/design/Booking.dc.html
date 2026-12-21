@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Choose seats and pay</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0F1115}
+a{color:#A99BFF}a:hover{color:#C9C0FF}
+.seat{position:absolute;width:26px;height:24px;border-radius:7px 7px 4px 4px;border:1.5px solid transparent;padding:0;cursor:pointer;font:600 9px Inter,sans-serif;transition:scale .15s ease,background-color .3s ease,box-shadow .3s ease}
+.seat::after{content:'';position:absolute;left:3px;right:3px;bottom:-6px;height:3px;border-radius:2px;background:currentColor;opacity:.55}
+.seat:hover,.seat:focus-visible{scale:1.18;z-index:2}
+.blk path.fill{transition:opacity .3s ease,filter .2s ease}.blk:hover path.fill,.blk:focus path.fill{filter:brightness(1.18)}
+.btn{transition:transform .15s ease,filter .2s}.btn:hover{transform:translateY(-1px);filter:brightness(1.08)}
+.rise{animation:rise .35s ease both}@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+.pop{animation:pop .6s cubic-bezier(.2,.8,.2,1.4) both}@keyframes pop{from{opacity:0;transform:scale(.6)}}
+.spin{animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.glow{animation:glow 2.4s ease-in-out infinite}@keyframes glow{0%,100%{opacity:.08}50%{opacity:.16}}
+:focus-visible{outline:2px solid #A99BFF;outline-offset:2px}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #0F1115; color: #ECEEF2; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column">
+<header style="border-bottom: 1px solid #232833; background: #13161C">
+<div style="max-width: 1240px; margin: 0 auto; padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap">
+<div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap">
+<span style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px; letter-spacing: -0.02em">flash<span style="color: #A99BFF">sale</span></span>
+<span style="font-size: 14px; color: #A3A9B6">MI vs CSK · Wankhede Stadium · Sat 20 Dec, 7:30 PM</span>
+</div>
+<nav aria-label="Booking steps" style="display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; flex-wrap: wrap">
+<sc-for list="{{steps}}" as="s" hint-placeholder-count="4"><span style="display: inline-flex; align-items: center; gap: 6px; color: {{s.color}}"><span style="{{s.dot}}">{{s.mark}}</span>{{s.label}}</span></sc-for>
+</nav>
+</div>
+</header>
+
+<sc-if value="{{isStadium}}" hint-placeholder-val="{{ true }}">
+<main class="rise" style="flex: 1; width: 100%; max-width: 1240px; box-sizing: border-box; margin: 0 auto; padding: 24px 24px 48px; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+<section style="flex: 999 1 640px; min-width: 0; background: #171A21; border: 1px solid #262B36; border-radius: 20px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap">
+<h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 24px; font-weight: 700">Pick a block</h1>
+<span style="font-size: 13px; color: #A3A9B6">12 blocks · lower and upper tier · live</span>
+</div>
+<div id="map" style="position: relative">
+<svg role="group" aria-label="Wankhede Stadium seating map" viewBox="0 0 720 520" style="width: 100%; height: auto; display: block">
+<defs><clipPath id="grass"><ellipse cx="360" cy="260" rx="195" ry="140"></ellipse></clipPath></defs>
+<ellipse cx="360" cy="260" rx="350" ry="254" fill="#13161C" stroke="#262B36" stroke-width="2"></ellipse>
+<ellipse cx="360" cy="260" rx="338" ry="245" fill="none" stroke="#1C2029" stroke-width="6"></ellipse>
+<sc-for list="{{lights}}" as="l" hint-placeholder-count="4"><circle class="glow" cx="{{l.x}}" cy="{{l.y}}" r="22" fill="#FFF4D6"></circle><circle cx="{{l.x}}" cy="{{l.y}}" r="5" fill="#FFF4D6"></circle></sc-for>
+<sc-for list="{{blocks}}" as="b" hint-placeholder-count="12">
+<a class="blk" href="#map" onClick="{{b.enter}}" onMouseEnter="{{b.hover}}" onFocus="{{b.hover}}" aria-label="{{b.aria}}">
+<path class="fill" d="{{b.d}}" fill="{{b.fill}}" opacity="{{b.op}}" stroke="{{b.stroke}}" stroke-width="{{b.sw}}"></path>
+<path d="{{b.rowsD}}" fill="none" stroke="#0F1115" stroke-opacity="0.28" stroke-width="1" opacity="{{b.op}}"></path>
+<text x="{{b.tx}}" y="{{b.ty}}" text-anchor="middle" dominant-baseline="middle" fill="{{b.textFill}}" font-family="Inter, sans-serif" font-size="11" font-weight="700" letter-spacing="0.06em" opacity="{{b.op}}">{{b.label}}</text>
+</a>
+</sc-for>
+<ellipse cx="360" cy="260" rx="195" ry="140" fill="#1C4632"></ellipse>
+<g clip-path="url(#grass)"><sc-for list="{{stripes}}" as="s" hint-placeholder-count="8"><rect x="{{s.x}}" y="110" width="15" height="300" fill="#205239"></rect></sc-for></g>
+<ellipse cx="360" cy="260" rx="183" ry="130" fill="none" stroke="#DDE6EA" stroke-opacity="0.55" stroke-width="1.5"></ellipse>
+<ellipse cx="360" cy="260" rx="104" ry="76" fill="none" stroke="#3A7A58" stroke-width="1.5" stroke-dasharray="5 5"></ellipse>
+<rect x="352" y="226" width="16" height="68" rx="2" fill="#CDB98F"></rect>
+<line x1="349" y1="235" x2="371" y2="235" stroke="#F4EEE0" stroke-width="1"></line><line x1="349" y1="285" x2="371" y2="285" stroke="#F4EEE0" stroke-width="1"></line>
+<rect x="336" y="123" width="48" height="5" rx="1" fill="#ECEEF2"></rect><rect x="336" y="392" width="48" height="5" rx="1" fill="#ECEEF2"></rect>
+<text x="360" y="148" text-anchor="middle" fill="#9CC7AE" font-family="Inter, sans-serif" font-size="9" letter-spacing="0.14em">SIGHT SCREEN</text>
+</svg>
+</div>
+<div aria-live="polite" style="min-height: 52px; padding: 12px 16px; border-radius: 14px; background: #1E222B; border: 1px solid #2E3440; display: flex; align-items: center; gap: 16px; flex-wrap: wrap">
+<div style="flex: 1 1 200px; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 700; font-size: 14px">{{info.title}}</span><span style="font-size: 12px; color: #A3A9B6">{{info.sub}}</span></div>
+<sc-if value="{{info.has}}" hint-placeholder-val="{{ false }}"><span style="font-size: 13px; font-weight: 600; color: #F2C46B">View {{info.view}}</span><span style="font-size: 13px; font-weight: 600; color: {{info.leftColor}}">{{info.left}}</span><span style="font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 700">{{info.price}}</span></sc-if>
+</div>
+<div style="display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: #A3A9B6">
+<sc-for list="{{legend}}" as="g" hint-placeholder-count="5"><span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 12px; height: 12px; border-radius: 3px; background: {{g.color}}"></span>{{g.label}}</span></sc-for>
+<span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 12px; height: 12px; border-radius: 3px; background: #2A2F3A"></span>Sold out</span>
+</div>
+</section>
+<aside style="flex: 1 1 340px; min-width: 300px; display: flex; flex-direction: column; gap: 16px">
+<div style="background: #171A21; border: 1px solid #262B36; border-radius: 20px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+<span style="font-size: 14px; font-weight: 600">How many sitting together?</span>
+<span style="font-size: 12px; color: #A3A9B6; margin-top: -6px">Used for Best view and to dim blocks without that many seats side by side. You can still pick any 1–6 seats.</span>
+<div role="group" aria-label="Number of tickets" style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px">
+<sc-for list="{{qtys}}" as="q" hint-placeholder-count="6"><button onClick="{{q.pick}}" aria-pressed="{{q.on}}" style="{{q.style}}">{{q.n}}</button></sc-for>
+</div>
+<span style="font-size: 14px; font-weight: 600; margin-top: 4px">Budget per ticket (all-in)</span>
+<div role="group" aria-label="Price" style="display: flex; gap: 8px; flex-wrap: wrap">
+<sc-for list="{{prices}}" as="p" hint-placeholder-count="6"><button onClick="{{p.pick}}" aria-pressed="{{p.on}}" style="{{p.style}}"><sc-if value="{{p.hasDot}}" hint-placeholder-val="{{ true }}"><span style="width: 10px; height: 10px; border-radius: 3px; background: {{p.color}}"></span></sc-if>{{p.label}}</button></sc-for>
+</div>
+<button class="btn" onClick="{{findBest}}" style="margin-top: 6px; height: 52px; border-radius: 14px; border: 0; background: #A99BFF; color: #0F1115; font: 700 15px Inter, sans-serif; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>Find the best view for {{qty}}</button>
+<span style="font-size: 12px; color: #A3A9B6; line-height: 1.5">View score (out of 100) weighs angle to the pitch, height, distance and anything in the way, like the sight screen.</span>
+</div>
+<div style="background: #171A21; border: 1px solid #262B36; border-radius: 20px; padding: 8px; display: flex; flex-direction: column">
+<sc-for list="{{list}}" as="b" hint-placeholder-count="6">
+<button onClick="{{b.enter}}" onMouseEnter="{{b.hover}}" style="display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 6px 12px; border: 0; border-radius: 12px; background: transparent; color: #ECEEF2; text-align: left; cursor: pointer; opacity: {{b.op}}; font: 500 14px Inter, sans-serif">
+<span style="width: 10px; height: 26px; border-radius: 3px; background: {{b.fill}}"></span>
+<span style="flex: 1; display: flex; flex-direction: column"><span>{{b.name}}</span><span style="font-size: 12px; color: {{b.leftColor}}">{{b.badge}}</span></span>
+<span style="font-size: 12px; color: #F2C46B; font-weight: 600">{{b.view}}</span>
+<span style="font-weight: 700; min-width: 62px; text-align: right">{{b.price}}</span>
+</button>
+</sc-for>
+</div>
+</aside>
+</main>
+</sc-if>
+
+<sc-if value="{{isSeatsOrPay}}" hint-placeholder-val="{{ false }}">
+<main class="rise" style="flex: 1; width: 100%; max-width: 1240px; box-sizing: border-box; margin: 0 auto; padding: 20px 24px 40px; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+<div style="flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+<sc-if value="{{isStand}}" hint-placeholder-val="{{ false }}">
+<section style="background: #171A21; border: 1px solid #262B36; border-radius: 20px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+<button onClick="{{back}}" aria-label="Back to stadium" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid #2E3440; background: #1E222B; color: #ECEEF2; cursor: pointer; display: inline-flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg></button>
+<div style="display: flex; flex-direction: column"><h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700">{{blockName}}</h1><span style="font-size: 13px; color: #A3A9B6">{{blockPrice}} all-in · {{blockLeft}} seats left · {{blockAngle}}</span></div>
+<button class="btn" onClick="{{bestHere}}" style="margin-left: auto; height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid #A99BFF; background: #2A2440; color: #ECEEF2; font: 600 14px Inter, sans-serif; cursor: pointer">Best view for {{qty}} here</button>
+</div>
+<div style="display: flex; gap: 14px; flex-wrap: wrap; align-items: center; font-size: 12px; color: #A3A9B6">
+<span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 14px; height: 13px; border-radius: 4px 4px 2px 2px; border: 1.5px solid #8A92A3"></span>Free</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 14px; height: 13px; border-radius: 4px 4px 2px 2px; background: repeating-linear-gradient(45deg, #F2C46B 0 3px, #4A3F25 3px 6px)"></span>Held</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 14px; height: 13px; border-radius: 4px 4px 2px 2px; background: #2A2F3A"></span>Sold</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 14px; height: 13px; border-radius: 4px 4px 2px 2px; background: #A99BFF"></span>Yours</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 14px; height: 13px; border-radius: 4px 4px 2px 2px; border: 1.5px solid #5BD49A; background: rgba(91,212,154,.16); color: #5BD49A; font-size: 8px; line-height: 10px; text-align: center">★</span>Best view</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 14px; height: 13px; border-radius: 4px 4px 2px 2px; border: 1.5px dashed #FF8A80"></span>Restricted view</span>
+<label style="margin-left: auto; display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid #2E3440; background: #1E222B; cursor: pointer; color: #ECEEF2; font-weight: 600"><input type="checkbox" checked="{{heat}}" onChange="{{toggleHeat}}" style="width: 16px; height: 16px; accent-color: #5BD49A">Highlight best views</label>
+</div>
+<div style="overflow-x: auto">
+<div style="position: relative; width: 640px; height: 392px; margin: 0 auto">
+<svg aria-hidden="true" width="640" height="392" viewBox="0 0 640 392" style="position: absolute; inset: 0">
+<circle cx="320" cy="-560" r="600" fill="#1C4632"></circle>
+<circle cx="320" cy="-560" r="588" fill="none" stroke="#DDE6EA" stroke-opacity="0.5" stroke-width="1.5"></circle>
+<sc-if value="{{straight}}" hint-placeholder-val="{{ false }}"><rect x="312" y="-8" width="16" height="16" fill="#CDB98F"></rect><rect x="296" y="12" width="48" height="4" fill="#ECEEF2"></rect></sc-if>
+<text x="320" y="{{groundTextY}}" text-anchor="middle" fill="#9CC7AE" font-family="Inter, sans-serif" font-size="10" letter-spacing="0.2em">{{groundText}}</text>
+</svg>
+<sc-for list="{{rowLabels}}" as="r" hint-placeholder-count="8"><span style="position: absolute; left: {{r.x}}px; top: {{r.y}}px; width: 18px; text-align: center; font-size: 11px; font-weight: 600; color: #7D8494">{{r.label}}</span></sc-for>
+<sc-for list="{{seats}}" as="s" hint-placeholder-count="40"><button class="seat" onClick="{{s.pick}}" onMouseEnter="{{s.hover}}" onFocus="{{s.hover}}" aria-label="{{s.aria}}" aria-pressed="{{s.mine}}" style="{{s.style}}">{{s.text}}</button></sc-for>
+</div>
+</div>
+<div aria-live="polite" style="min-height: 22px; font-size: 13px; color: #A3A9B6; text-align: center">{{seatInfo}}</div>
+</section>
+</sc-if>
+<sc-if value="{{isPay}}" hint-placeholder-val="{{ false }}">
+<section style="display: flex; flex-direction: column; gap: 16px">
+<sc-if value="{{payFailed}}" hint-placeholder-val="{{ false }}">
+<div class="rise" role="alert" style="background: #3A1F22; border: 1px solid #FF8A80; border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px">
+<span style="font-weight: 700; color: #FFB4AC">Payment didn’t go through</span>
+<span style="font-size: 14px; line-height: 1.5">You haven’t been charged. Your seats are still held for {{timer}}. Retrying uses the same payment reference, so you can’t be charged twice.</span>
+</div>
+</sc-if>
+<div style="background: #171A21; border: 1px solid #262B36; border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: center; gap: 12px"><button onClick="{{backToSeats}}" aria-label="Back to seats" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid #2E3440; background: #1E222B; color: #ECEEF2; cursor: pointer; display: inline-flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg></button><h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 24px; font-weight: 700">Pay for your tickets</h1></div>
+<fieldset style="border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px">
+<legend style="font-size: 14px; font-weight: 600; margin-bottom: 10px">Payment method</legend>
+<sc-for list="{{methods}}" as="m" hint-placeholder-count="3"><label style="{{m.style}}"><input type="radio" name="pm" checked="{{m.checked}}" onChange="{{m.pick}}" style="width: 18px; height: 18px; accent-color: #A99BFF"><span style="flex: 1; display: flex; flex-direction: column"><span style="font-weight: 600">{{m.label}}</span><span style="font-size: 13px; color: #A3A9B6">{{m.hint}}</span></span></label></sc-for>
+</fieldset>
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 14px; background: #1E222B; font-size: 14px">
+<div style="display: flex; justify-content: space-between; color: #A3A9B6"><span>{{count}} × ticket</span><span>{{subtotal}}</span></div>
+<div style="display: flex; justify-content: space-between; color: #A3A9B6"><span>Booking fee (10%)</span><span>{{fee}}</span></div>
+<div style="display: flex; justify-content: space-between; font-weight: 700; font-size: 16px"><span>Total</span><span>{{total}}</span></div>
+</div>
+<button class="btn" onClick="{{pay}}" style="height: 54px; border-radius: 14px; border: 0; background: #A99BFF; color: #0F1115; font: 700 16px Inter, sans-serif; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 10px"><sc-if value="{{processing}}" hint-placeholder-val="{{ false }}"><span class="spin" style="width: 18px; height: 18px; border-radius: 50%; border: 2px solid #0F1115; border-right-color: transparent"></span></sc-if>{{payLabel}}</button>
+<label style="display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 13px; color: #A3A9B6; cursor: pointer"><input type="checkbox" checked="{{failDemo}}" onChange="{{toggleFail}}" style="width: 18px; height: 18px; accent-color: #FF8A80">Demo: make this payment fail</label>
+</div>
+</section>
+</sc-if>
+</div>
+<aside style="flex: 1 1 330px; min-width: 300px; display: flex; flex-direction: column; gap: 16px; position: sticky; top: 16px">
+<sc-if value="{{isStand}}" hint-placeholder-val="{{ false }}">
+<div style="background: #171A21; border: 1px solid #262B36; border-radius: 20px; padding: 14px 16px; display: flex; gap: 14px; align-items: center">
+<svg aria-hidden="true" viewBox="0 0 720 520" style="width: 116px; height: auto; flex: none">
+<ellipse cx="360" cy="260" rx="350" ry="254" fill="#13161C"></ellipse>
+<sc-for list="{{blocks}}" as="b" hint-placeholder-count="12"><path d="{{b.d}}" fill="{{b.miniFill}}"></path></sc-for>
+<ellipse cx="360" cy="260" rx="195" ry="140" fill="#1C4632"></ellipse><rect x="352" y="226" width="16" height="68" fill="#CDB98F"></rect>
+</svg>
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #A3A9B6">You are in</span><span style="font-weight: 600">{{blockName}}</span><span style="font-size: 12px; color: #F2C46B">View {{blockView}}</span><button onClick="{{back}}" style="align-self: flex-start; padding: 0; min-height: 30px; border: 0; background: none; color: #C9C0FF; font: 600 13px Inter, sans-serif; cursor: pointer">Change block</button></div>
+</div>
+</sc-if>
+<sc-if value="{{selecting}}" hint-placeholder-val="{{ false }}">
+<div style="background: #171A21; border: 1px solid #262B36; border-radius: 20px; padding: 22px; display: flex; flex-direction: column; gap: 14px">
+<span style="font-size: 14px; color: #A3A9B6">Your seats</span>
+<sc-if value="{{noneYet}}" hint-placeholder-val="{{ true }}"><span style="font-size: 14px; line-height: 1.5">Tap any free seats, from 1 to 6. Green ★ seats are the best views in this block. We hold them for 5 minutes once you continue.</span></sc-if>
+<div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{chips}}" as="c" hint-placeholder-count="2"><button class="btn rise" onClick="{{c.remove}}" aria-label="Remove seat {{c.id}}" style="display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid #3A4152; background: #1E222B; color: #ECEEF2; font: 500 13px Inter, sans-serif; cursor: pointer">{{c.id}} <span style="color: #A3A9B6">{{c.price}}</span><span aria-hidden="true" style="color: #A3A9B6">×</span></button></sc-for></div>
+<div style="display: flex; justify-content: space-between; align-items: baseline; padding-top: 12px; border-top: 1px solid #262B36"><span style="color: #A3A9B6; font-size: 14px">{{needText}}</span><span style="font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 600">{{total}}</span></div>
+<button class="btn" onClick="{{hold}}" aria-disabled="{{holdDisabled}}" style="{{holdStyle}}"><sc-if value="{{holding}}" hint-placeholder-val="{{ false }}"><span class="spin" style="width: 16px; height: 16px; border-radius: 50%; border: 2px solid #0F1115; border-right-color: transparent"></span></sc-if>{{holdLabel}}</button>
+</div>
+</sc-if>
+<sc-if value="{{held}}" hint-placeholder-val="{{ false }}">
+<div class="rise" style="background: #171A21; border: 1px solid #262B36; border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 14px; color: #A3A9B6">Held for you</span><span style="font-family: 'Space Grotesk', sans-serif; font-size: 32px; font-weight: 600; font-variant-numeric: tabular-nums; color: {{timerColor}}">{{timer}}</span></div>
+<div style="height: 6px; border-radius: 99px; background: #262B36; overflow: hidden"><div style="height: 100%; border-radius: 99px; background: {{timerColor}}; width: {{barW}}; transition: width 1s linear"></div></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{chips}}" as="c" hint-placeholder-count="2"><button class="btn" onClick="{{c.release}}" aria-label="Release seat {{c.id}}" style="display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid #3A4152; background: #1E222B; color: #ECEEF2; font: 500 13px Inter, sans-serif; cursor: pointer">{{c.id}} <span style="color: #A3A9B6">{{c.price}}</span><span aria-hidden="true" style="color: #A3A9B6">×</span></button></sc-for></div>
+<span style="font-size: 13px; color: #A3A9B6">{{blockName}}</span>
+<div style="display: flex; justify-content: space-between; align-items: baseline; padding-top: 12px; border-top: 1px solid #262B36"><span style="color: #A3A9B6; font-size: 14px">{{count}} of 6 seats</span><span style="font-family: 'Space Grotesk', sans-serif; font-size: 24px; font-weight: 600">{{total}}</span></div>
+<sc-if value="{{isStand}}" hint-placeholder-val="{{ false }}"><button class="btn" onClick="{{toPay}}" style="height: 52px; border-radius: 12px; border: 0; background: #A99BFF; color: #0F1115; font: 700 16px Inter, sans-serif; cursor: pointer">Pay {{total}}</button></sc-if>
+<button onClick="{{release}}" style="height: 44px; border: 0; background: none; color: #A3A9B6; font: 500 14px Inter, sans-serif; cursor: pointer">Release seats</button>
+</div>
+</sc-if>
+</aside>
+</main>
+</sc-if>
+
+<sc-if value="{{isDone}}" hint-placeholder-val="{{ false }}">
+<main style="flex: 1; width: 100%; max-width: 760px; box-sizing: border-box; margin: 0 auto; padding: 36px 24px 56px; display: flex; flex-direction: column; gap: 20px; align-items: center">
+<span class="pop" style="width: 72px; height: 72px; border-radius: 50%; background: #5BD49A; display: inline-flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#0F1115" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"></path></svg></span>
+<h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 40px; font-weight: 700; text-align: center">You’re going!</h1>
+<span style="color: #A3A9B6; text-align: center">Booking confirmed. Show this QR code at the gate.</span>
+<div class="rise" style="width: 100%; background: #171A21; border: 1px solid #262B36; border-radius: 24px; display: flex; flex-wrap: wrap; overflow: hidden">
+<div style="flex: 999 1 300px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center; gap: 10px"><span style="width: 40px; height: 40px; border-radius: 12px; background: #2F6FD6; color: #0F1115; font-weight: 700; font-size: 12px; display: inline-flex; align-items: center; justify-content: center">MI</span><span style="color: #A3A9B6; font-weight: 600">vs</span><span style="width: 40px; height: 40px; border-radius: 12px; background: #E7C04A; color: #0F1115; font-weight: 700; font-size: 12px; display: inline-flex; align-items: center; justify-content: center">CSK</span></div>
+<span style="font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700">Mumbai vs Chennai</span>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; font-size: 14px">
+<div><div style="font-size: 12px; color: #A3A9B6">Date</div>Sat 20 Dec, 7:30 PM</div>
+<div><div style="font-size: 12px; color: #A3A9B6">Block</div>{{paidBlock}}</div>
+<div><div style="font-size: 12px; color: #A3A9B6">Seats</div>{{paidSeats}}</div>
+<div><div style="font-size: 12px; color: #A3A9B6">Paid</div>{{paidTotal}}</div>
+</div>
+<span style="font-size: 13px; color: #A3A9B6">Booking ID {{ref}}</span>
+</div>
+<div style="flex: 1 1 220px; background: #ECEEF2; padding: 24px; display: flex; align-items: center; justify-content: center; border-left: 2px dashed #2E3440">
+<svg role="img" aria-label="Ticket QR code" viewBox="0 0 21 21" style="width: 170px; height: 170px" shape-rendering="crispEdges"><sc-for list="{{qr}}" as="q" hint-placeholder-count="40"><rect x="{{q.x}}" y="{{q.y}}" width="1" height="1" fill="#0F1115"></rect></sc-for></svg>
+</div>
+</div>
+<div style="display: flex; gap: 12px; flex-wrap: wrap; justify-content: center">
+<button class="btn" onClick="{{calendar}}" style="height: 48px; padding: 0 20px; border-radius: 12px; border: 1px solid #2E3440; background: #1E222B; color: #ECEEF2; font: 600 14px Inter, sans-serif; cursor: pointer">Add to calendar</button>
+<a class="btn" href="Matches.dc.html" style="height: 48px; padding: 0 20px; border-radius: 12px; background: #A99BFF; color: #0F1115; font-weight: 600; font-size: 14px; display: inline-flex; align-items: center; text-decoration: none">Back to matches</a>
+</div>
+</main>
+</sc-if>
+
+<sc-if value="{{toastOn}}" hint-placeholder-val="{{ false }}">
+<div class="rise" role="status" style="position: fixed; left: 50%; top: 20px; transform: translateX(-50%); max-width: 92vw; background: #ECEEF2; color: #0F1115; padding: 10px 10px 10px 18px; border-radius: 14px; font-size: 14px; font-weight: 500; box-shadow: 0 12px 32px rgba(0,0,0,.45); display: flex; align-items: center; gap: 12px; z-index: 10">
+<span>{{toastText}}</span>
+<sc-if value="{{toastHasAction}}" hint-placeholder-val="{{ false }}"><button onClick="{{toastAction}}" style="height: 36px; padding: 0 14px; border-radius: 10px; border: 0; background: #0F1115; color: #ECEEF2; font: 600 13px Inter, sans-serif; cursor: pointer">{{toastActionLabel}}</button></sc-if>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1080}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    const S = [
+      ['N', 'North Pavilion', 'PAVILION', -90, true, [6950, 4.8, 0.45], [4500, 4.7, 0.55]],
+      ['NE', 'North-East', 'NORTH-EAST', -30, false, [2500, 4.0, 0.5], [1500, 3.8, 0.8]],
+      ['SE', 'South-East', 'SOUTH-EAST', 30, false, [2500, 4.0, 0.35], [1500, 3.8, 0.6]],
+      ['S', 'South Stand', 'SOUTH', 90, true, [3500, 4.5, 0.4], [2500, 4.4, 0.45]],
+      ['SW', 'South-West', 'SOUTH-WEST', 150, false, [2500, 4.0, 0.4], [1500, 3.8, 0.5]],
+      ['NW', 'North-West', 'NORTH-WEST', 210, false, [2500, 4.0, 0.55], [1500, 3.8, 1]],
+    ];
+    this.blocks = [];
+    S.forEach(([k, name, short, c, straight, L, U]) => {
+      [['L', 'Lower', L], ['U', 'Upper', U]].forEach(([t, tn, [base, view, booked]]) => this.blocks.push({ code: k + '.' + t, name: name + ' · ' + tn, short, c, straight, upper: t === 'U', base, view, booked }));
+    });
+    let s = 23; const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+    const seats = {};
+    this.blocks.forEach((b) => { 'ABCDEFGH'.split('').forEach((r) => { for (let n = 1; n <= 16; n++) { const v = rnd(); seats[b.code + ':' + r + n] = v < b.booked ? 'sold' : v < b.booked + 0.06 ? 'held' : 'free'; } }); });
+    const qr = []; for (let y = 0; y < 21; y++) for (let x = 0; x < 21; x++) { const f = (x < 7 && y < 7) || (x > 13 && y < 7) || (x < 7 && y > 13); const fx = x % 14, fy = y % 14; const inner = f && (fx === 0 || fx === 6 || fy === 0 || fy === 6 || (fx > 1 && fx < 5 && fy > 1 && fy < 5)); if (f ? inner : rnd() < 0.5) qr.push({ x, y }); }
+    this.qr = qr;
+    this.state = { step: 'stadium', qty: 2, price: 'All', block: 'N.L', hover: null, hoverSeat: null, seats, picked: [], held: false, flash: '', left: 300, holding: false, heat: true, method: 'upi', failDemo: false, payState: 'idle', toast: null, paid: null };
+  }
+  componentDidMount() { this.t = setInterval(() => this.tick(), 1000); }
+  componentWillUnmount() { clearInterval(this.t); clearTimeout(this.tt); clearTimeout(this.pt); }
+  say(text, actionLabel, action) { clearTimeout(this.tt); this.setState({ toast: { text, actionLabel, action } }); this.tt = setTimeout(() => this.setState({ toast: null }), 4500); }
+  blk(code) { return this.blocks.find((b) => b.code === code); }
+  allIn(base) { return Math.round(base * 1.1); }
+  fmt(n) { return '₹' + n.toLocaleString('en-IN'); }
+  lbl(id) { return id.split(':')[1]; }
+  score(b, ri, i) {
+    let v = b.view * 20 + (b.upper ? [3, 2, 1, 0, -1, -2, -4, -5] : [-6, -3, 0, 2, 2, 1, 0, -1])[ri] - Math.abs(i - 7.5) * 0.6;
+    const restricted = b.straight && !b.upper && ri === 0 && i >= 5 && i <= 10;
+    if (restricted) v -= 35;
+    return { v: Math.max(0, Math.min(100, Math.round(v))), restricted };
+  }
+  bestIn(b, seats, q) {
+    let best = null;
+    'ABCDEFGH'.split('').forEach((r, ri) => {
+      for (const [lo, hi] of [[0, 7], [8, 15]]) for (let a = lo; a + q - 1 <= hi; a++) {
+        let sum = 0, ok = true; const ids = [];
+        for (let i = a; i < a + q; i++) { const id = b.code + ':' + r + (i + 1); if (seats[id] !== 'free') { ok = false; break; } const sc = this.score(b, ri, i); if (sc.restricted) { ok = false; break; } sum += sc.v; ids.push(id); }
+        if (ok && (!best || sum / q > best.avg)) best = { ids, avg: sum / q };
+      }
+    });
+    return best;
+  }
+  near(id, seats) {
+    const [code, rest] = id.split(':'); const r = rest[0]; const n = parseInt(rest.slice(1), 10);
+    for (let k = 1; k < 16; k++) for (const m of [n + k, n - k]) { const cand = code + ':' + r + m; if (m >= 1 && m <= 16 && seats[cand] === 'free' && !this.state.picked.includes(cand)) return cand; }
+    return null;
+  }
+  tick() {
+    const st = this.state; const seats = { ...st.seats }; let picked = st.picked; let flash = st.flash; let extra = {};
+    if (st.step !== 'done') {
+      const code = st.step === 'stand' ? st.block : this.blocks[Math.floor(Math.random() * 11)].code;
+      if (st.step === 'stand' && !st.held && picked.length && Math.random() < 0.08) {
+        const victim = picked[Math.floor(Math.random() * picked.length)]; seats[victim] = 'held'; picked = picked.filter((x) => x !== victim); flash = victim;
+        const alt = this.near(victim, seats);
+        if (alt) this.say('Someone just took ' + this.lbl(victim) + '. ' + this.lbl(alt) + ' next to it is free.', 'Take ' + this.lbl(alt), () => this.pick(alt));
+        else this.say('Someone just took ' + this.lbl(victim) + '. Pick another seat.');
+      } else if (Math.random() < 0.7) {
+        const id = code + ':' + 'ABCDEFGH'[Math.floor(Math.random() * 8)] + (1 + Math.floor(Math.random() * 16));
+        if (!picked.includes(id) && seats[id] !== 'sold') { seats[id] = seats[id] === 'free' ? 'held' : (Math.random() < 0.6 ? 'sold' : 'free'); flash = id; }
+      }
+    }
+    if (st.held && st.step !== 'done') { const left = st.left - 1; if (left <= 0) { extra = { held: false, step: 'stand', left: 300, payState: 'idle' }; picked = []; this.say('Your 5-minute hold ended, so the seats went back on sale.'); } else extra = { left }; }
+    this.setState({ seats, picked, flash, ...extra });
+  }
+  pick(id) {
+    const st = this.state;
+    if (st.picked.includes(id)) { if (!st.held) this.setState({ picked: st.picked.filter((x) => x !== id) }); else this.releaseOne(id); return; }
+    if (st.seats[id] !== 'free') { const alt = this.near(id, st.seats); if (alt) this.say(this.lbl(id) + ' isn’t available. Try ' + this.lbl(alt) + '?', 'Take ' + this.lbl(alt), () => this.pick(alt)); else this.say(this.lbl(id) + ' isn’t available.'); return; }
+    if (st.picked.length >= 6) { this.say('You can hold up to 6 seats per booking.'); return; }
+    if (st.held) { this.say('Added ' + this.lbl(id) + ' to your hold.'); }
+    this.setState({ picked: [...st.picked, id] });
+  }
+  releaseOne(id) {
+    const st = this.state; const picked = st.picked.filter((x) => x !== id);
+    if (!picked.length) { this.setState({ picked, held: false, step: 'stand', payState: 'idle' }); this.say('Seats released.'); return; }
+    this.setState({ picked }); this.say(this.lbl(id) + ' released.');
+  }
+  goBest(onlyHere) {
+    const st = this.state; const q = st.qty;
+    const pool = onlyHere ? [this.blk(st.block)] : this.blocks.filter((b) => st.price === 'All' || this.fmt(this.allIn(b.base)) === st.price);
+    let win = null, wb = null;
+    pool.forEach((b) => { const r = this.bestIn(b, st.seats, q); if (r && (!win || r.avg > win.avg)) { win = r; wb = b; } });
+    if (!win) { this.say(onlyHere ? 'No ' + q + ' seats together with a clear view here. Try another block.' : 'Nothing with ' + q + ' seats together in this budget. Try a higher budget.'); return; }
+    const a = this.lbl(win.ids[0]), z = this.lbl(win.ids[win.ids.length - 1]);
+    this.setState({ step: 'stand', block: wb.code, picked: win.ids, held: false });
+    this.say('Best view for ' + q + ': ' + wb.name + ', ' + (q > 1 ? a + '–' + z.slice(1) : a) + ' · view ' + Math.round(win.avg) + '/100');
+  }
+  renderVals() {
+    const st = this.state; const q = st.qty;
+    const pt = (rx, ry, deg) => { const r = deg * Math.PI / 180; return (360 + rx * Math.cos(r)).toFixed(1) + ' ' + (260 + ry * Math.sin(r)).toFixed(1); };
+    const T = { L: [205, 148, 258, 186], U: [266, 192, 330, 238] };
+    const colors = { 1650: '#5B8DEF', 2750: '#4FB3A9', 3850: '#C78BE0', 4950: '#E8906F', 7645: '#E8C27A' };
+    const together = (b) => !!this.bestIn(b, st.seats, q);
+    const blocks = this.blocks.map((b) => {
+      const [ri, rj, ro, rp] = T[b.upper ? 'U' : 'L']; const h = 27;
+      const d = 'M ' + pt(ro, rp, b.c - h) + ' A ' + ro + ' ' + rp + ' 0 0 1 ' + pt(ro, rp, b.c + h) + ' L ' + pt(ri, rj, b.c + h) + ' A ' + ri + ' ' + rj + ' 0 0 0 ' + pt(ri, rj, b.c - h) + ' Z';
+      let rowsD = ''; for (let k = 1; k <= 3; k++) { const rx = ri + (ro - ri) * k / 4, ry = rj + (rp - rj) * k / 4; rowsD += 'M ' + pt(rx, ry, b.c - h + 1.5) + ' A ' + rx + ' ' + ry + ' 0 0 1 ' + pt(rx, ry, b.c + h - 1.5) + ' '; }
+      let left = 0; for (const key in st.seats) if (key.startsWith(b.code + ':') && st.seats[key] === 'free') left++;
+      const all = this.allIn(b.base); const price = this.fmt(all); const sold = left === 0; const tog = together(b);
+      const match = st.price === 'All' || st.price === price; const active = !sold && tog && match;
+      const mid = (ri + ro) / 2, midy = (rj + rp) / 2; const r = b.c * Math.PI / 180;
+      const badge = sold ? 'Sold out' : !tog ? 'No ' + q + ' together' : left < 30 ? left + ' left · filling fast' : left + ' left';
+      const sel = st.hover === b.code || (st.step !== 'stadium' && st.block === b.code);
+      const enter = () => { if (sold) { this.say(b.name + ' is sold out. Try another block.'); return; } this.setState({ step: 'stand', block: b.code, picked: st.block === b.code ? st.picked : [], held: st.block === b.code ? st.held : false }); };
+      return { code: b.code, name: b.name, price, d, rowsD, fill: sold ? '#2A2F3A' : colors[all], op: active ? '1' : '0.28', stroke: sel ? '#ECEEF2' : '#0F1115', sw: sel ? '2.5' : '1.5',
+        tx: (360 + mid * Math.cos(r)).toFixed(1), ty: (260 + midy * Math.sin(r)).toFixed(1), label: b.upper ? b.short : (b.straight ? 'LOWER' : ''), textFill: sold ? '#7D8494' : '#0F1115',
+        aria: b.name + ', ' + price + ', view ' + Math.round(b.view * 20) + ' out of 100, ' + badge, badge, left,
+        leftColor: sold || !tog ? '#A3A9B6' : left < 30 ? '#F2C46B' : '#5BD49A', view: '★ ' + Math.round(b.view * 20),
+        miniFill: st.block === b.code ? (colors[all] || '#A99BFF') : '#2A2F3A',
+        enter, hover: () => this.setState({ hover: b.code }) };
+    });
+    const hb = blocks.find((b) => b.code === st.hover);
+    const hdef = hb ? this.blk(hb.code) : null;
+    const info = hb ? { has: true, title: hb.name, sub: hdef.straight ? 'Straight behind the bowler’s arm' : 'Angled view of the pitch', price: hb.price, left: hb.badge, leftColor: hb.leftColor, view: Math.round(hdef.view * 20) + '/100' }
+      : { has: false, title: 'Hover or tap a block', sub: 'See its price, view score and seats left.', price: '', left: '', leftColor: '#A3A9B6', view: '' };
+    const lights = [-140, -40, 40, 140].map((a) => { const r = a * Math.PI / 180; return { x: (360 + 356 * Math.cos(r)).toFixed(0), y: (260 + 258 * Math.sin(r)).toFixed(0) }; });
+    const stripes = []; for (let x = 165; x < 560; x += 30) stripes.push({ x });
+    const chip = 'height: 44px; border-radius: 12px; font: 600 15px Inter, sans-serif; cursor: pointer; border: 1px solid ';
+    const qtys = [1, 2, 3, 4, 5, 6].map((n) => ({ n, on: String(q === n), style: chip + (q === n ? '#A99BFF; background: #A99BFF; color: #0F1115' : '#2E3440; background: #1E222B; color: #ECEEF2'), pick: () => this.setState({ qty: n }) }));
+    const pb = 'display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border-radius: 999px; font: 600 13px Inter, sans-serif; cursor: pointer; border: 1px solid ';
+    const prices = ['All', 1650, 2750, 3850, 4950, 7645].map((p) => { const label = p === 'All' ? 'Any' : this.fmt(p); const key = p === 'All' ? 'All' : this.fmt(p); return { label, color: colors[p] || '', hasDot: p !== 'All', on: String(st.price === key), style: pb + (st.price === key ? '#A99BFF; background: #2A2440; color: #ECEEF2' : '#2E3440; background: #1E222B; color: #ECEEF2'), pick: () => this.setState({ price: key }) }; });
+    const legend = [[7645, 'Premium'], [4950, 'Pavilion upper'], [3850, 'South lower'], [2750, 'Lower / South upper'], [1650, 'Upper']].map(([p, label]) => ({ color: colors[p], label: this.fmt(p) + ' ' + label }));
+    const list = blocks.filter((b) => b.left > 0).slice().sort((x, y) => parseInt(y.view.slice(2), 10) - parseInt(x.view.slice(2), 10));
+    const b = this.blk(st.block); const unit = this.allIn(b.base);
+    let blockLeft = 0; for (const key in st.seats) if (key.startsWith(b.code + ':') && st.seats[key] === 'free') blockLeft++;
+    const all = []; 'ABCDEFGH'.split('').forEach((r, ri) => { for (let i = 0; i < 16; i++) { const x = this.score(b, ri, i); if (!x.restricted) all.push(x.v); } }); all.sort((p, q2) => q2 - p); const bestCut = all[Math.floor(all.length * 0.15)];
+    const seats = []; const rowLabels = [];
+    'ABCDEFGH'.split('').forEach((r, ri) => {
+      const R = 640 + ri * 36; const step = 34 / R;
+      const place = (k) => { const ph = k * step; return { x: 320 + R * Math.sin(ph), y: R * Math.cos(ph) - 560, ph }; };
+      const lp = place(-9.2); rowLabels.push({ label: r, x: (lp.x - 9).toFixed(0), y: (lp.y - 8).toFixed(0) });
+      for (let i = 0; i < 16; i++) {
+        const k = i - 7.5 + (i >= 8 ? 0.5 : -0.5); const p = place(k);
+        const id = b.code + ':' + r + (i + 1); const mine = st.picked.includes(id); const state = mine ? 'mine' : st.seats[id]; const sc = this.score(b, ri, i);
+        let sty = 'left: ' + (p.x - 13).toFixed(1) + 'px; top: ' + (p.y - 12).toFixed(1) + 'px; transform: rotate(' + (-p.ph).toFixed(3) + 'rad);';
+        if (id === st.flash && !mine) sty += 'box-shadow: 0 0 0 3px rgba(242,196,107,.45);';
+        let text = '';
+        if (state === 'mine') { sty += 'background: #A99BFF; border-color: #A99BFF; color: #0F1115; font-size: 12px;' + (st.held ? 'box-shadow: 0 0 0 4px rgba(169,155,255,.3);' : ''); text = '✓'; }
+        else if (state === 'held') sty += 'background: repeating-linear-gradient(45deg, #F2C46B 0 3px, #4A3F25 3px 6px); border-color: #F2C46B; color: #F2C46B; cursor: not-allowed';
+        else if (state === 'sold') sty += 'background: #2A2F3A; border-color: #2A2F3A; color: #2A2F3A; cursor: not-allowed';
+        else if (sc.restricted) { sty += 'background: transparent; border-color: #FF8A80; border-style: dashed; color: #FF8A80'; text = String(i + 1); }
+        else if (st.heat && sc.v >= bestCut) { sty += 'background: rgba(91,212,154,.16); border-color: #5BD49A; color: #5BD49A; font-size: 11px'; text = '★'; }
+        else { sty += 'background: transparent; border-color: #8A92A3; color: #8A92A3'; text = String(i + 1); }
+        const label = { mine: 'selected', held: 'held by someone else', sold: 'sold', free: sc.v >= bestCut && !sc.restricted ? 'available, best view in this block' : 'available' }[state];
+        seats.push({ text, mine: String(mine), style: sty, aria: 'Row ' + r + ' seat ' + (i + 1) + ', ' + label + ', view ' + sc.v + (sc.restricted ? ', restricted by sight screen' : ''), pick: () => this.pick(id),
+          hover: () => this.setState({ hoverSeat: { r, n: i + 1, v: sc.v, best: sc.v >= bestCut, restricted: sc.restricted, state } }) });
+      }
+    });
+    const hs = st.hoverSeat;
+    const seatInfo = hs ? 'Row ' + hs.r + ' · Seat ' + hs.n + ' · View ' + hs.v + '/100' + (hs.restricted ? ' · Restricted: the sight screen partly blocks the pitch' : hs.best ? ' · ★ Best view in this block' : '') : 'Hover a seat to see its view score. ★ marks the top 15% of views in this block: good height and near the middle of the row.';
+    const n = st.picked.length; const ready = n > 0;
+    const sub = b.base * n; const fee = unit * n - sub;
+    const stepIdx = { stadium: 1, stand: 1, pay: 2, done: 3 }[st.step];
+    const steps = ['Queue', 'Seats', 'Pay', 'Ticket'].map((label, i) => ({ label, mark: i < stepIdx ? '✓' : String(i + 1), color: i <= stepIdx ? '#ECEEF2' : '#7D8494',
+      dot: 'width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; ' + (i < stepIdx ? 'background: #2A2440; color: #C9C0FF' : i === stepIdx ? 'background: #A99BFF; color: #0F1115' : 'border: 1.5px solid #2E3440; color: #7D8494') }));
+    const mm = Math.floor(st.left / 60), ss = String(st.left % 60).padStart(2, '0');
+    const methods = [['upi', 'UPI', 'Any UPI app'], ['card', 'Card', 'Debit or credit card'], ['nb', 'Net banking', 'All major banks']].map(([k, label, hint]) => ({ label, hint, checked: st.method === k, pick: () => this.setState({ method: k }),
+      style: 'display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 14px; border-radius: 12px; cursor: pointer; border: 1px solid ' + (st.method === k ? '#A99BFF; background: #2A2440' : '#2E3440; background: #1E222B') }));
+    const t = st.toast;
+    return {
+      steps, isStadium: st.step === 'stadium', isStand: st.step === 'stand', isPay: st.step === 'pay', isDone: st.step === 'done', isSeatsOrPay: st.step === 'stand' || st.step === 'pay',
+      blocks, info, lights, stripes, qtys, prices, legend, list, qty: q,
+      findBest: () => this.goBest(false), bestHere: () => this.goBest(true),
+      blockName: b.name, blockPrice: this.fmt(unit), blockLeft, blockView: Math.round(b.view * 20) + '/100', blockAngle: b.straight ? 'straight behind the bowler’s arm' : 'angled view',
+      straight: b.straight, groundText: b.straight ? 'PITCH STRAIGHT AHEAD' : 'GROUND', groundTextY: 31,
+      seats, rowLabels, seatInfo, heat: st.heat, toggleHeat: () => this.setState({ heat: !st.heat }),
+      back: () => this.setState({ step: 'stadium', hover: null }),
+      selecting: !st.held && st.step === 'stand', held: st.held, noneYet: n === 0,
+      chips: st.picked.map((id) => ({ id: this.lbl(id), price: this.fmt(unit), remove: () => this.pick(id), release: () => this.releaseOne(id) })),
+      needText: n ? n + ' seat' + (n === 1 ? '' : 's') + ' · up to 6' : 'No seats yet', count: n,
+      total: this.fmt(unit * n), subtotal: this.fmt(sub), fee: this.fmt(fee),
+      holding: st.holding, holdDisabled: String(!ready), holdLabel: st.holding ? 'Holding seats…' : n ? 'Hold ' + n + ' seat' + (n === 1 ? '' : 's') + ' for 5 min' : 'Hold seats for 5 min',
+      holdStyle: 'height: 52px; border-radius: 12px; border: 0; font: 700 15px Inter, sans-serif; display: inline-flex; align-items: center; justify-content: center; gap: 10px; cursor: ' + (ready ? 'pointer; background: #A99BFF; color: #0F1115' : 'not-allowed; background: #2E3440; color: #A3A9B6'),
+      hold: () => { if (!ready || st.holding) { if (!ready) this.say('Pick at least one seat first.'); return; } this.setState({ holding: true }); this.pt = setTimeout(() => this.setState({ holding: false, held: true, left: 300 }), 450); },
+      timer: mm + ':' + ss, barW: (st.left / 3).toFixed(1) + '%', timerColor: st.left < 60 ? '#FF8A80' : st.left < 120 ? '#F2C46B' : '#A99BFF',
+      toPay: () => this.setState({ step: 'pay', payState: 'idle' }), backToSeats: () => this.setState({ step: 'stand' }),
+      release: () => { this.setState({ held: false, picked: [], step: 'stand', payState: 'idle' }); this.say('Seats released back to the sale.'); },
+      methods, failDemo: st.failDemo, toggleFail: () => this.setState({ failDemo: !st.failDemo }),
+      processing: st.payState === 'processing', payFailed: st.payState === 'failed',
+      payLabel: st.payState === 'processing' ? 'Processing…' : st.payState === 'failed' ? 'Retry ' + this.fmt(unit * n) : 'Pay ' + this.fmt(unit * n),
+      pay: () => { if (st.payState === 'processing') return; this.setState({ payState: 'processing' }); this.pt = setTimeout(() => { const s2 = this.state; if (s2.failDemo) { this.setState({ payState: 'failed', failDemo: false }); return; } const seats2 = { ...s2.seats }; s2.picked.forEach((x) => { seats2[x] = 'sold'; }); const bb = this.blk(s2.block); this.setState({ seats: seats2, step: 'done', held: false, payState: 'idle', paid: { block: bb.name, seats: s2.picked.map((x) => this.lbl(x)).join(', '), total: this.fmt(this.allIn(bb.base) * s2.picked.length), ref: 'FS-' + Math.random().toString(36).slice(2, 8).toUpperCase() }, picked: [] }); }, 1200); },
+      paidBlock: st.paid ? st.paid.block : '', paidSeats: st.paid ? st.paid.seats : '', paidTotal: st.paid ? st.paid.total : '', ref: st.paid ? st.paid.ref : '',
+      qr: this.qr, calendar: () => this.say('Calendar invite downloaded (demo).'),
+      toastOn: !!t, toastText: t ? t.text : '', toastHasAction: !!(t && t.action), toastActionLabel: t ? t.actionLabel : '', toastAction: () => { if (t && t.action) { this.setState({ toast: null }); t.action(); } },
+    };
+  }
+}
+</script>
+</body>
+</html>
