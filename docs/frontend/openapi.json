@@ -207,6 +207,66 @@
         }
       }
     },
+    "/shows/{show_id}/seats/stream": {
+      "get": {
+        "tags": [
+          "shows"
+        ],
+        "summary": "Live seat map (Server-Sent Events)",
+        "operationId": "stream_seats_shows__show_id__seats_stream_get",
+        "parameters": [
+          {
+            "name": "show_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Show Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`snapshot` (a SeatMapOut), then `seats` changes: {\"type\": \"seats\", \"show_id\": 1, \"status\": \"held\" | \"available\" | \"booked\", \"seat_ids\": [4, 5]}",
+            "content": {
+              "text/event-stream": {}
+            }
+          },
+          "404": {
+            "description": "Unknown show",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "show_id is not an integer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Redis is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/bookings": {
       "post": {
         "tags": [
@@ -1136,7 +1196,8 @@
             "enum": [
               "pending",
               "succeeded",
-              "failed"
+              "failed",
+              "needs_refund"
             ],
             "title": "Status"
           },
@@ -1865,12 +1926,25 @@
               }
             ],
             "title": "Position"
+          },
+          "admitted_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Admitted Until"
           }
         },
         "type": "object",
         "required": [
           "status",
-          "position"
+          "position",
+          "admitted_until"
         ],
         "title": "QueueOut"
       },
@@ -2148,6 +2222,17 @@
             ],
             "title": "Waiting Count"
           },
+          "layout_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Layout Key"
+          },
           "booking_fee_bps": {
             "type": "integer",
             "title": "Booking Fee Bps"
@@ -2177,6 +2262,7 @@
           "max_all_in_paise",
           "seats_left",
           "waiting_count",
+          "layout_key",
           "booking_fee_bps",
           "blocks"
         ],
@@ -2293,6 +2379,17 @@
               }
             ],
             "title": "Waiting Count"
+          },
+          "layout_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Layout Key"
           }
         },
         "type": "object",
@@ -2311,7 +2408,8 @@
           "min_all_in_paise",
           "max_all_in_paise",
           "seats_left",
-          "waiting_count"
+          "waiting_count",
+          "layout_key"
         ],
         "title": "ShowOut"
       },
