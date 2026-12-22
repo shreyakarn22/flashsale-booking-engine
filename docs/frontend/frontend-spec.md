@@ -1,4 +1,14 @@
-# Frontend spec (final design, v2)
+# Frontend spec (final design, v2.1)
+
+## v2.1 changes (match what Block C0 built)
+
+- Lower/upper is called **level** everywhere in the API. **tier** is the price band and is not shown in the UI.
+- Blocks have **5 rows (A-E)** of different lengths from the API (7-10 seats) and **no middle aisle**. The seat layout and the best-view search use the row lengths from data (centre index `(n-1)/2`), not 8 rows x 16.
+- The all-in price is `price_paise + fee_paise` from the API. The frontend never computes the fee itself.
+- The waiting-room admit rate comes from `GET /shows/{id}/queue/stats` (`admit_per_second`), never a fixed 50. ETA = `ceil(position / admit_per_second)`.
+- `view_score` and `restricted_view` come from the API. The "best view" star marks the top 15% of non-restricted scores in a block.
+- Show status values are `queue | on_sale | filling_fast | opens_at | sold_out`; `waiting_count` is null unless the waiting room is on.
+- The seat map response shape is `{ holds_known, seats[] }`.
 
 Source of truth for the frontend of the flash-sale booking engine. The visual reference is the four prototype files in `docs/frontend/design/` (`Matches.dc.html`, `Match.dc.html`, `Queue.dc.html`, `Booking.dc.html`). They use a canvas runtime that is not in the repo, so they cannot be opened in a browser: read their inline styles, copy and `<script>` logic as the reference for layout, wording, geometry and behaviour.
 
@@ -44,7 +54,7 @@ A dark, modern, fully interactive ticketing frontend for a high-demand IPL-style
 | grass | `#1C4632` / stripe `#205239` / line `#3A7A58` | ground |
 | pitch | `#CDB98F` | pitch strip |
 
-Price-tier colours (stadium blocks, price chips): `#5B8DEF`, `#4FB3A9`, `#C78BE0`, `#E8906F`, `#E8C27A`, assigned by ascending price. Sold-out block `#2A2F3A`.
+Price-band colours (stadium blocks, price chips): `#5B8DEF`, `#4FB3A9`, `#C78BE0`, `#E8906F`, `#E8C27A`, assigned by ascending price. Sold-out block `#2A2F3A`.
 
 Radii: card 18–20, inner panel 14, button 12–14, chip 999, seat `7 7 4 4`. Touch targets ≥ 44 px. Focus ring: 2 px accent, 2 px offset. Motion: 150–350 ms ease; respect `prefers-reduced-motion` (disable pulses, pop, slide).
 
@@ -69,19 +79,19 @@ Shared header: wordmark `flash` + accent `sale`; on booking routes a 4-step step
 
 ### 5.2 Match page (`/matches/[id]`)
 - Hero: team badges, title, venue · date · time, demand pill when the waiting room is on.
-- Left card "Stands and prices": price chips (All + each price, with tier dot) filter the stadium; the Stadium map (§6) in preview mode (hover/focus shows block info, no click-through); info strip; note "Best views are straight behind the bowler's arm…".
+- Left card "Stands and prices": price chips (All + each price, with price-band dot) filter the stadium; the Stadium map (§6) in preview mode (hover/focus shows block info, no click-through); info strip; note "Best views are straight behind the bowler's arm…".
 - Right: waiting-room card (fans in line, admit-rate explanation, "Your place is fixed…", primary Join queue or Book tickets, "N of 500 seats left"); "Before you book" rules card (limit 6, 5-minute hold, fee included, non-refundable, QR in My bookings).
 
 ### 5.3 Waiting room (`/matches/[id]/queue`)
 - Join on load (POST queue join, idempotent), then poll position every 1 s (SSE later).
-- Waiting state: "You're in line" pulse, "Keep this page open", position (big), estimated wait = ceil(position / admit_rate) seconds formatted "N s" / "M min S s", progress bar from the starting position, seats left now, people behind you, copy about the 10-minute selection window and being told here (not at checkout) if seats run out.
+- Waiting state: "You're in line" pulse, "Keep this page open", position (big), estimated wait = ceil(position / admit_per_second) seconds, with `admit_per_second` from `GET /shows/{id}/queue/stats` formatted "N s" / "M min S s", progress bar from the starting position, seats left now, people behind you, copy about the 10-minute selection window and being told here (not at checkout) if seats run out.
 - Turn state: "It's your turn", window countdown, seats left, Choose seats → `/book`.
 - Sold-out state (new in real app): "All seats are taken", link back to matches.
 
 ### 5.4 Booking: stadium step
-- Left: "Pick a block" + Stadium map (§6) in interactive mode; info strip below the map; legend of price tiers + Sold out.
+- Left: "Pick a block" + Stadium map (§6) in interactive mode; info strip below the map; legend of price bands + Sold out.
 - Right top card: "How many sitting together?" chips 1–6 (default 2) with helper "Used for Best view and to dim blocks without that many seats side by side. You can still pick any 1–6 seats."; "Budget per ticket (all-in)" chips; primary "Find the best view for N"; helper about the view score.
-- Right list: blocks with seats left, sorted by view score: tier swatch, name, badge (N left / filling fast / No N together), ★ score, price. Clicking opens the block.
+- Right list: blocks with seats left, sorted by view score: price-band swatch, name, badge (N left / filling fast / No N together), ★ score, price. Clicking opens the block.
 - Block dimmed (opacity .28) when sold out, outside the budget, or without N free side-by-side seats.
 
 ### 5.5 Booking: block (stand) step
@@ -105,10 +115,10 @@ Shared header: wordmark `flash` + accent `sale`; on booking routes a 4-step step
 
 ## 6. Stadium map component
 
-One SVG component used on the match page (preview) and booking (interactive), plus a mini variant. Geometry from a per-venue layout config in `frontend/src/venues/<layout_key>.ts` (block codes, stand angles, tier radii); prices, seats left and view scores come from the API.
+One SVG component used on the match page (preview) and booking (interactive), plus a mini variant. Geometry from a per-venue layout config in `frontend/src/venues/<layout_key>.ts` (keyed by `block_code`, e.g. `N.L`; stand angles, level radii); prices, seats left and view scores come from the API.
 
 - viewBox `0 0 720 520`, centre (360, 260). Shell ellipse rx 350 ry 254; concourse ring; 4 floodlights at −140°, −40°, 40°, 140°.
-- Blocks: 6 stands centred at −90°, −30°, 30°, 90°, 150°, 210° (half-width 27°, so aisle gaps), each with lower tier (inner 205×148 → outer 258×186) and upper tier (266×192 → 330×238): an elliptical ring segment path plus 3 thin row arcs; upper tier shows the stand name, lower tier of straight stands shows "LOWER".
+- Blocks: 6 stands centred at −90°, −30°, 30°, 90°, 150°, 210° (half-width 27°, so aisle gaps), each with lower level (inner 205×148 → outer 258×186) and upper level (266×192 → 330×238): an elliptical ring segment path plus 3 thin row arcs; upper level shows the stand name, lower level of straight stands shows "LOWER".
 - Ground: grass ellipse 195×140 with vertical mowing stripes (clipPath), boundary rope 183×130, dashed 30-yard circle 104×76, pitch 16×68 with creases, sight screens at both ends.
 - Interactive mode: each block is a focusable link/button; hover/focus updates the info strip (name, angle, view score, seats left, price); click opens the block. Selected/hovered block gets a 2.5 px `#ECEEF2` stroke.
 - Accessibility: every block has an aria-label "North Pavilion · Lower, ₹7,645, view 96 out of 100, 42 left". The list beside the map is the keyboard-friendly equivalent.
@@ -116,7 +126,7 @@ One SVG component used on the match page (preview) and booking (interactive), pl
 ## 7. Seat layout component
 
 - Container 640 × 392 (scroll horizontally on narrow screens). Ground drawn as a circle centre (320, −560) r 600 with boundary line; straight stands also show the pitch end and sight screen; label "GROUND" or "PITCH STRAIGHT AHEAD".
-- Row r (0 = nearest the ground) at radius R = 640 + 36·r; seat k (centred index with an aisle gap after the middle) at angle φ = k·34/R; position (320 + R·sin φ, R·cos φ − 560); each seat rotated by −φ so it faces the ground. Row label at the left end of each row.
+- Rows A-E (r = 0 nearest the ground) at radius R = 640 + 36·r; row r has n seats from the API (7-10), with no aisle; seat k at angle φ = (k − (n−1)/2)·34/R; position (320 + R·sin φ, R·cos φ − 560); each seat rotated by −φ so it faces the ground. Row label at the left end of each row.
 - Seat: 26×24, radius `7 7 4 4`, a seat-back bar under it (`::after`, currentColor). Number inside free seats; ✓ inside yours.
 - States (shape AND colour, readable in greyscale):
   - Free: transparent, 1.5 px `#8A92A3` outline, grey number.
@@ -131,8 +141,8 @@ One SVG component used on the match page (preview) and booking (interactive), pl
 
 ## 8. Best view
 
-- Each seat has `view_score` 0–100 and `restricted_view` from the API (computed by the backend seed with the same formula as the prototype: stand view × 20, plus a row adjustment by tier, minus 0.6 per seat from the row centre, minus 35 and restricted for the middle of the front row of lower blocks behind the sight screen).
-- "Best view for N" (stadium): among blocks in the budget, find N adjacent free non-restricted seats on one side of the aisle with the highest average score; open that block with those seats selected (not held) and toast "Best view for 2: North Pavilion · Lower, E7–8 · view 96/100".
+- Each seat has `view_score` 0–100 and `restricted_view` from the API (computed by the backend; the frontend only reads them).
+- "Best view for N" (stadium): among blocks in the budget, find N adjacent free non-restricted seats in one row (rows have no aisle) with the highest average score; open that block with those seats selected (not held) and toast "Best view for 2: North Pavilion · Lower, E7–8 · view 96/100".
 - "Best view for N here": the same within the current block. If none: toast with advice.
 - Computed client-side from the seat map in v1.
 
