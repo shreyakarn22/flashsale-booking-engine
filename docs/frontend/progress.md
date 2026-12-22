@@ -28,5 +28,43 @@
 1. Should the API send `layout_key` on the show detail?
 2. Should the live list use the backend `city`/`date` filters once the list gets long?
 
+## D2 (waiting room, stadium step, block step, live holds) - built, not committed
+
+### Done
+- Routes: `/matches/[id]/queue`, `/matches/[id]/book`, `/matches/[id]/pay` (placeholder until D3). Shows without a waiting room skip from `/queue` to `/book`.
+- Waiting room on live Block B: join (idempotent), position polled every 1 s, ETA = `ceil(position / admit_per_second)` from `/queue/stats`, seats left, people behind (`waiting_count - position`), progress bar, sold-out state, turn state.
+- Stadium step: interactive `StadiumMap`, "How many sitting together?" 1-6, budget chips, "Find the best view for N", block list sorted by view score, dimming (sold out / over budget / no N together).
+- Block step: curved seat layout from the API rows (geometry in `lib/seatGeometry.ts`), seat states, "Highlight best views" switch, hover/focus info line, mini-map, "Best view for N here".
+- Holds: `POST /holds` with an Idempotency-Key tied to the exact seat set (reused on retry), `DELETE /holds/{token}`, Held for you card with a countdown from the server's `expires_at` (amber < 2:00, red < 1:00), expiry returns to the block with the spec toast. The hold survives a refresh (sessionStorage).
+- Errors: 409 (names the taken seats, offers the nearest free seat), 410, 429 (Retry-After, button locked), 403 not_admitted (to the queue), 503, offline banner, `holds_known=false` warning strip.
+- Seat map polled every 3 s ("Updating every 3 s"). SSE is D3.
+- `DEFAULT_LIVE_GROUPS` in code and `.env.example` now include `queue,seats,holds`.
+
+### Live check (real backend, show 1, run with curl through the public API)
+- Joined the queue as a throwaway user: `waiting`, position 1; next poll 1 s later: `admitted`.
+- Held seats 16 and 17 (block N.L, row C): 201, `expires_at` ending in `Z`; same Idempotency-Key again returned the same token; both seats showed `held`; `DELETE` returned 204 and both were `available` again.
+- The server sends a `Date` header (used for the clock offset).
+
+### Decisions (to write up in docs/decisions when you want)
+- Turn state has no countdown: `QueueOut` has no `admitted_until`. The backend adds it in Block C2 and D3 adds the real countdown. Until then the text is "It's your turn. Choose your seats now."
+- Hold timer = server `expires_at` minus (local clock + offset from the `Date` header). The header has whole seconds, so it is treated as the end of that second: the timer can run up to 1 s short, never long.
+- The Idempotency-Key is per exact seat set (`hold-<show>-<sorted ids>`), because the backend answers 422 if a key is reused with a different body. It is cleared after a successful hold.
+- Best-view star rule (as the prototype): non-restricted scores sorted high to low, cut = score at index `floor(0.15 * n)`, star every free non-restricted seat with score `>= cut` (ties included).
+- A seat I picked that someone else took is dropped from the selection by derivation (not stored), so it can reappear if it frees up before I act.
+- Polling uses TanStack Query `refetchInterval` (1 s queue, 3 s seats), not hand-rolled timers.
+
+### Things to know / deviations from the spec
+- The "x" on a held seat chip (release one seat) is not built: `DELETE /holds/{token}` releases the whole hold. Only "Release seats" exists.
+- The per-block "filling fast" badge is not built: the API gives no threshold for blocks, and I did not invent one. Blocks show "N left", "No N together" or "Over budget".
+- The Pay button in the Held card links to `/matches/[id]/pay` on both booking steps (spec says stand step only).
+- Expiry is detected only by the countdown, not by the seat map (no "my seats vanished" check).
+- Selecting seats while a hold is active is blocked (toast: release first).
+- Mock groups still exist for `queue`, `seats` and `holds` (same rules as the backend) for tests and offline work.
+- Seat targets are 26x24 px (spec size); the 44 px touch target is a D4 item.
+
+### Open questions
+1. Should the API send `layout_key` on the show detail? (carried over from D1)
+2. Should the backend expose a hold-status endpoint so the page can confirm a hold after a refresh?
+
 ## Next
-- D2: waiting room, booking stadium step, block step with seat layout, holds.
+- D3: payment + failure/retry, ticket page with real QR and .ics, SSE live seats, the real turn countdown from `admitted_until`, Playwright.
