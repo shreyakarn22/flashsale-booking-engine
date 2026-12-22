@@ -485,3 +485,17 @@ async def test_the_show_switch_does_not_affect_other_shows(
 
     # The main show has the switch off and the global setting is off.
     assert (await post_hold(api, w, [w.seat_ids[0]], "ann")).status_code == 201
+
+
+# --- layout_key -------------------------------------------------------------
+
+
+async def test_list_and_detail_name_the_venue_layout(
+    api: httpx.AsyncClient, committed_show: CommittedShow, seeded: dict[str, int]
+):
+    shows = {s["id"]: s for s in (await api.get("/shows")).json()}
+
+    assert shows[seeded[HOT]]["layout_key"] == "ipl-bowl"
+    assert shows[committed_show.show_id]["layout_key"] is None
+    detail = (await api.get(f"/shows/{seeded[HOT]}")).json()
+    assert detail["layout_key"] == "ipl-bowl"

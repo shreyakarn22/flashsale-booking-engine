@@ -27,7 +27,8 @@ PaymentStatus = Literal[
 
 class AttemptOut(BaseModel):
     id: uuid.UUID
-    status: Literal["pending", "succeeded", "failed"]
+    # needs_refund: the gateway charged this attempt after another had succeeded.
+    status: Literal["pending", "succeeded", "failed", "needs_refund"]
     created_at: datetime
     finished_at: datetime | None
 

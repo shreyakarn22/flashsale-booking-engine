@@ -2,8 +2,8 @@
 
 Three layers stop one payment result being applied twice:
 1. the event id is stored (same delivery again -> "duplicate"),
-2. the result only applies to an attempt that is still pending
-   (another event about the same attempt -> "ignored"),
+2. the result only applies to an attempt that is still pending, or a success
+   to one marked failed (any other event about a finished one -> "ignored"),
 3. the database: one succeeded attempt per payment, one booking per seat.
 
 The service never commits: the route does, so the event id, the bookings, the
@@ -77,6 +77,9 @@ class WebhookResult:
     outcome: Literal["processed", "duplicate", "ignored"]
     # Redis hold to release AFTER the commit, if the payment is finished.
     release_token: str | None = None
+    # Set when nothing was booked: of the seats released, those not in here
+    # are free again and listeners must be told.
+    seats_lost: list[int] | None = None
 
 
 async def process_event(
@@ -104,7 +107,10 @@ async def process_event(
     # Read again now that nobody else can change it.
     attempt = await repo.find_attempt(db, attempt_id)
     assert attempt is not None
-    if attempt.status != "pending":
+    # A success for a "failed" attempt is real money (the sweeper gave up
+    # before the gateway answered), so it is applied. Nothing else is.
+    late_success = succeeded and attempt.status == "failed"
+    if attempt.status != "pending" and not late_success:
         logger.info(
             "webhook for a finished attempt ignored",
             extra={"attempt_id": str(attempt_id), "attempt_status": attempt.status},
@@ -116,6 +122,19 @@ async def process_event(
         await repo.finish_attempt(db, attempt_id, "failed")
         await repo.set_payment_status(db, payment.id, "awaiting_retry")
         return WebhookResult("processed")
+
+    others = [a for a in await repo.list_attempts(db, payment.id) if a.id != attempt_id]
+    if any(a.status == "succeeded" for a in others):
+        # Charged twice. The first success stands; this money goes back.
+        await repo.finish_attempt(db, attempt_id, "needs_refund")
+        logger.warning(
+            "charged twice, this attempt needs a refund",
+            extra={"payment_id": str(payment.id), "attempt_id": str(attempt_id)},
+        )
+        return WebhookResult("processed")
+    for other in others:
+        if other.status == "pending":  # nothing left for a newer try to pay for
+            await repo.finish_attempt(db, other.id, "failed")
 
     # The money was taken, so the attempt succeeded whatever happens to the seats.
     await repo.finish_attempt(db, attempt_id, "succeeded")
@@ -140,7 +159,7 @@ async def process_event(
             extra={"payment_id": str(payment.id), "seat_ids": taken},
         )
         await repo.set_payment_status(db, payment.id, "needs_refund")
-        return WebhookResult("processed", release_token=hold.token)
+        return WebhookResult("processed", release_token=hold.token, seats_lost=taken)
 
     await repo.set_payment_status(db, payment.id, "succeeded")
     await repo.consume_hold(db, hold.id)

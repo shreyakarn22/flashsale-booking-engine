@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Request
@@ -16,6 +17,17 @@ router = APIRouter(tags=["queue"])
 
 ShowId = Annotated[int, Path(ge=1, le=2**63 - 1)]
 RedisDep = Annotated[Redis, Depends(get_redis)]
+
+
+def _queue_out(result: waiting_room.QueueStatus) -> QueueOut:
+    until = result.admitted_until_ms
+    return QueueOut(
+        status=result.status,
+        position=result.position,
+        admitted_until=None
+        if until is None
+        else datetime.fromtimestamp(until / 1000, UTC),
+    )
 
 
 @router.post(
@@ -39,7 +51,7 @@ async def join_queue(
     if not await shows_repo.show_exists(db, show_id):
         return error_response(request, 404, "show_not_found", "Show not found")
     result = await waiting_room.join(redis, show_id, payload.user_id)
-    return QueueOut(status=result.status, position=result.position)
+    return _queue_out(result)
 
 
 # Declared BEFORE /queue/{user_id}: routes match in order, and otherwise
@@ -88,4 +100,4 @@ async def queue_status(
         return error_response(
             request, 404, "not_in_queue", "This user is not in the queue"
         )
-    return QueueOut(status=result.status, position=result.position)
+    return _queue_out(result)

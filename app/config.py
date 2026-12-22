@@ -26,7 +26,6 @@ class Settings(BaseSettings):
     waiting_room_required: bool = False
     admit_per_second: int = Field(default=10, ge=1)
     admit_ttl_seconds: float = Field(default=300.0, gt=0)
-    admitter_enabled: bool = True
 
     # Booking fee in basis points (1000 = 10%), added per seat on top of the
     # price. POST /payments charges it.
@@ -39,6 +38,21 @@ class Settings(BaseSettings):
     # Dev only: a fake gateway that can "complete" a payment. Off by default.
     mock_gateway_enabled: bool = False
     mock_gateway_webhook_url: str = "http://127.0.0.1:8000/webhooks/payments"
+
+    # Outbox publisher (Celery). The delay doubles after every failed try.
+    outbox_batch_size: int = Field(default=100, ge=1)
+    outbox_max_attempts: int = Field(default=5, ge=1)
+    outbox_backoff_seconds: float = Field(default=1.0, gt=0)
+
+    # The sweeper fails an attempt still pending after this long.
+    payment_pending_timeout_seconds: float = Field(default=120.0, gt=0)
+
+    # POST /bookings idempotency keys are deleted after this long (24 h).
+    idempotency_ttl_seconds: float = Field(default=86_400.0, gt=0)
+
+    # Live seat updates (SSE). Each open stream holds one Redis connection.
+    sse_heartbeat_seconds: float = Field(default=15.0, gt=0)
+    sse_max_connections: int = Field(default=1000, ge=1)
 
     # Rate limiter: one token bucket per (endpoint, user_id).
     rate_limit_enabled: bool = True

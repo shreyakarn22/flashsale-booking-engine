@@ -18,6 +18,7 @@ from app.repositories import holds as holds_repo
 from app.schemas.errors import ErrorResponse
 from app.schemas.holds import HoldCreate, HoldCreated
 from app.services import holds as holds_service
+from app.services import seat_events
 from app.services.idempotent_booking import IdempotencyKeyReused
 
 router = APIRouter(tags=["holds"])
@@ -122,5 +123,7 @@ async def release_hold(
 ):
     # The token is the capability. Compare-and-delete in the script means a
     # token can only ever free seats that still carry that same token.
-    await holds_repo.release(redis, token)
+    released = await holds_repo.release(redis, token)
+    if released is not None:
+        await seat_events.announce_available(redis, released.show_id, released.seat_ids)
     return Response(status_code=204)

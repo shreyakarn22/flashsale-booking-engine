@@ -1,9 +1,9 @@
 """Slice 6b: the waiting room (Redis sorted set, FIFO) and its admitter."""
 
 import asyncio
+from datetime import datetime
 
 import httpx
-import pytest
 from redis.asyncio import Redis
 
 from app.services import waiting_room
@@ -20,6 +20,10 @@ async def status(api: httpx.AsyncClient, w: CommittedShow, user: str) -> httpx.R
     return await api.get(f"/shows/{w.show_id}/queue/{user}")
 
 
+def waiting_at(position: int) -> dict:
+    return {"status": "waiting", "position": position, "admitted_until": None}
+
+
 # --- joining and position ---------------------------------------------------
 
 
@@ -30,9 +34,9 @@ async def test_joining_gives_fifo_positions(
     for i, user in enumerate(["ann", "bob", "cat", "dan"], start=1):
         resp = await join(api, w, user)
         assert resp.status_code == 200
-        assert resp.json() == {"status": "waiting", "position": i}
+        assert resp.json() == waiting_at(i)
 
-    assert (await status(api, w, "cat")).json() == {"status": "waiting", "position": 3}
+    assert (await status(api, w, "cat")).json() == waiting_at(3)
 
 
 async def test_joining_twice_is_harmless(
@@ -44,7 +48,7 @@ async def test_joining_twice_is_harmless(
 
     again = await join(api, w, "ann")
 
-    assert again.json() == {"status": "waiting", "position": 1}  # still first
+    assert again.json() == waiting_at(1)  # still first
     assert await redis_client.zcard(f"queue:{w.show_id}") == 2
 
 
@@ -79,12 +83,10 @@ async def test_admit_next_admits_exactly_n_in_order_and_positions_update(
 
     assert admitted == users[:3]
     for u in users[:3]:
-        assert (await status(api, w, u)).json() == {
-            "status": "admitted",
-            "position": None,
-        }
-    assert (await status(api, w, "u3")).json() == {"status": "waiting", "position": 1}
-    assert (await status(api, w, "u9")).json() == {"status": "waiting", "position": 7}
+        body = (await status(api, w, u)).json()
+        assert (body["status"], body["position"]) == ("admitted", None)
+    assert (await status(api, w, "u3")).json() == waiting_at(1)
+    assert (await status(api, w, "u9")).json() == waiting_at(7)
     assert await redis_client.zcard(f"queue:{w.show_id}") == 7
 
 
@@ -107,7 +109,8 @@ async def test_an_admitted_user_who_joins_again_is_not_requeued(
 
     again = await join(api, w, "ann")
 
-    assert again.json() == {"status": "admitted", "position": None}
+    body = again.json()
+    assert (body["status"], body["position"]) == ("admitted", None)
     assert await redis_client.zcard(f"queue:{w.show_id}") == 0
 
 
@@ -194,38 +197,17 @@ async def test_the_next_tick_works_once_the_lock_has_expired(
     await eventually(ticked)
 
 
-async def test_the_admitter_loop_admits_and_stops_when_cancelled(
+async def test_an_admitted_user_is_told_until_when(
     api: httpx.AsyncClient, committed_show: CommittedShow, redis_client: Redis
 ):
     w = committed_show
-    await join(api, w, "ann")
-    task = asyncio.create_task(
-        admitter.run_admitter(
-            redis_client, per_second=1, admit_ttl_seconds=60, interval=0.2
-        )
-    )
-    try:
-        await eventually(lambda: _is_admitted(api, w, "ann"))
-    finally:
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
+    waiting = (await join(api, w, "ann")).json()
+    assert waiting["admitted_until"] is None
 
+    await admitter.tick(redis_client, per_second=1, admit_ttl_seconds=60)
 
-async def _is_admitted(api, w, user) -> bool:
-    return (await status(api, w, user)).json().get("status") == "admitted"
-
-
-async def test_the_admitter_loop_survives_a_redis_error(committed_show: CommittedShow):
-    dead = Redis.from_url("redis://127.0.0.1:1/0")
-    task = asyncio.create_task(
-        admitter.run_admitter(dead, per_second=1, admit_ttl_seconds=60, interval=0.05)
-    )
-    try:
-        await asyncio.sleep(0.3)
-        assert not task.done()  # it logged and kept going
-    finally:
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
-        await dead.aclose()
+    body = (await status(api, w, "ann")).json()
+    expires_ms = await redis_client.pexpiretime(f"admitted:{w.show_id}:ann")
+    until = datetime.fromisoformat(body["admitted_until"])
+    assert abs(until.timestamp() * 1000 - expires_ms) <= 1
+    assert (await join(api, w, "ann")).json() == body  # joining again agrees

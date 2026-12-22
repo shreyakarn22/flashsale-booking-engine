@@ -11,6 +11,7 @@ from app.errors import UnknownAttempt, error_response
 from app.repositories import holds as holds_repo
 from app.schemas.errors import ErrorResponse
 from app.schemas.payments import WebhookAck, WebhookEvent
+from app.services import seat_events
 from app.services import webhooks as service
 
 logger = logging.getLogger("app.webhooks")
@@ -94,7 +95,13 @@ async def payment_webhook(
     # Only after the commit. If Redis fails here the hold runs out by its TTL.
     if result.release_token is not None:
         try:
-            await holds_repo.release(redis, result.release_token)
+            released = await holds_repo.release(redis, result.release_token)
+            if released is not None and result.seats_lost is not None:
+                await seat_events.announce_available(
+                    redis,
+                    released.show_id,
+                    [s for s in released.seat_ids if s not in result.seats_lost],
+                )
         except Exception:
             logger.warning("could not consume hold after payment", exc_info=True)
     return WebhookAck(outcome=result.outcome)

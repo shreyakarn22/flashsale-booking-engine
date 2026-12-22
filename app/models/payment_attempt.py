@@ -14,7 +14,8 @@ class PaymentAttempt(Base):
     __tablename__ = "payment_attempts"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('pending', 'succeeded', 'failed')", name="status_allowed"
+            "status IN ('pending', 'succeeded', 'failed', 'needs_refund')",
+            name="status_allowed",
         ),
         # Partial unique indexes: Postgres itself refuses a second open attempt,
         # and a second successful one, for the same payment.

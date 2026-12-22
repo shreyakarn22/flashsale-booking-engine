@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.errors import HoldExpired, HoldMismatch, SeatHeld
 from app.repositories import holds as holds_repo
 from app.repositories import idempotency as repo
+from app.repositories import outbox as outbox_repo
 from app.schemas.bookings import BookedSeat, BookingsCreated
 from app.services.booking import LockStrategy, book_seats
 
@@ -68,7 +69,8 @@ async def book_idempotently(
     if not await repo.claim_key(db, user_id, key, request_hash):
         stored = await repo.get_key(db, user_id, key)
         if stored is None or stored.response_body is None:
-            # Committed keys always carry a body, and nothing deletes keys yet.
+            # Committed keys always carry a body. The cleanup task could delete a
+            # day-old key right here; the client's next retry then books anew.
             raise RuntimeError("idempotency key exists but has no stored response")
         if stored.request_hash != request_hash:
             raise IdempotencyKeyReused(key)
@@ -97,5 +99,19 @@ async def book_idempotently(
         user_id=user_id,
         bookings=[BookedSeat(id=r.id, seat_id=r.seat_id) for r in rows],
     ).model_dump_json()
+    # Same transaction as the bookings, so the live seat map hears of exactly
+    # the bookings that were committed.
+    await outbox_repo.add_event(
+        db,
+        aggregate="booking",
+        event_type="booking.confirmed",
+        payload={
+            "payment_id": None,
+            "booking_ids": [str(r.id) for r in rows],
+            "show_id": show_id,
+            "seat_ids": [r.seat_id for r in rows],
+            "user_id": user_id,
+        },
+    )
     await repo.store_response(db, user_id, key, body)
     return body

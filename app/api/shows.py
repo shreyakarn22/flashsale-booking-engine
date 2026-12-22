@@ -72,6 +72,7 @@ def _show_out(
         "max_all_in_paise": all_in(show.max_price_paise),
         "seats_left": show.seats_available,
         "waiting_count": waiting_counts.get(show.id) if on else None,
+        "layout_key": show.layout_key,
     }
 
 
@@ -147,24 +148,10 @@ async def show_detail(
     )
 
 
-@router.get(
-    "/shows/{show_id}/seats",
-    summary="Seat map of a show",
-    response_model=SeatMapOut,
-    responses={
-        404: {"model": ErrorResponse, "description": "Unknown show"},
-        422: {"model": ErrorResponse, "description": "show_id is not an integer"},
-    },
-)
-async def seat_map(
-    db: SessionDep,
-    redis: RedisDep,
-    request: Request,
-    show_id: ShowId,
-):
-    if not await shows_repo.show_exists(db, show_id):
-        return error_response(request, 404, "show_not_found", "Show not found")
-    fee_bps = request.app.state.settings.booking_fee_bps
+async def build_seat_map(
+    db: AsyncSession, redis: Redis, show_id: int, fee_bps: int
+) -> SeatMapOut:
+    """The seat map of a show that exists. Also the live stream's snapshot."""
     seats = await seats_repo.list_seat_availability(db, show_id)
     # One MGET for the whole show. If Redis is down the map still loads, but it
     # says so, because held seats would wrongly look available.
@@ -203,3 +190,24 @@ async def seat_map(
             for s in seats
         ],
     )
+
+
+@router.get(
+    "/shows/{show_id}/seats",
+    summary="Seat map of a show",
+    response_model=SeatMapOut,
+    responses={
+        404: {"model": ErrorResponse, "description": "Unknown show"},
+        422: {"model": ErrorResponse, "description": "show_id is not an integer"},
+    },
+)
+async def seat_map(
+    db: SessionDep,
+    redis: RedisDep,
+    request: Request,
+    show_id: ShowId,
+):
+    if not await shows_repo.show_exists(db, show_id):
+        return error_response(request, 404, "show_not_found", "Show not found")
+    fee_bps = request.app.state.settings.booking_fee_bps
+    return await build_seat_map(db, redis, show_id, fee_bps)

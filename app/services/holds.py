@@ -20,7 +20,7 @@ from app.errors import (
 from app.repositories import holds as repo
 from app.repositories import shows as shows_repo
 from app.repositories.seats import seat_states
-from app.services import waiting_room
+from app.services import seat_events, waiting_room
 from app.services.idempotent_booking import IdempotencyKeyReused
 
 
@@ -90,6 +90,8 @@ async def create_hold(
     if attempt.status == "limit":
         raise HoldLimitExceeded(user_id)
     assert attempt.token is not None and attempt.expires_ms is not None
+    if attempt.status == "created":  # a replay changed nothing
+        await seat_events.announce_held(redis, show_id, ids, attempt.expires_ms)
     return Hold(
         token=attempt.token,
         expires_at=datetime.fromtimestamp(attempt.expires_ms / 1000, UTC),

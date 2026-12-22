@@ -33,6 +33,8 @@ class ShowOut(BaseModel):
     # People in the waiting room. Null when the show has no waiting room, or
     # when Redis could not be read (a guess would be a lie).
     waiting_count: int | None
+    # Which stadium drawing the venue uses; null if it has none.
+    layout_key: str | None
 
 
 class BlockOut(BaseModel):

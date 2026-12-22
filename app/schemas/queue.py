@@ -1,3 +1,4 @@
+from datetime import datetime
 from enum import StrEnum
 from typing import Annotated
 
@@ -16,6 +17,7 @@ class QueueJoin(BaseModel):
 class QueueOut(BaseModel):
     status: QueueState
     position: int | None  # 1 = next to be admitted; null once admitted
+    admitted_until: datetime | None  # UTC; null while waiting
 
 
 class QueueStatsOut(BaseModel):

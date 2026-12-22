@@ -6,7 +6,7 @@ transactions that take locks in the same order cannot deadlock.
 
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -208,6 +208,20 @@ async def list_attempts(db: AsyncSession, payment_id: uuid.UUID) -> list[Attempt
         .order_by(PaymentAttempt.created_at, PaymentAttempt.id)
     )
     return [AttemptRow(*row) for row in await db.execute(stmt)]
+
+
+async def stale_attempts(
+    db: AsyncSession, older_than_seconds: float, limit: int
+) -> list[tuple[uuid.UUID, uuid.UUID]]:
+    """(attempt id, payment id) of attempts pending for too long, oldest first."""
+    cutoff = func.clock_timestamp() - timedelta(seconds=older_than_seconds)
+    stmt = (
+        select(PaymentAttempt.id, PaymentAttempt.payment_id)
+        .where(PaymentAttempt.status == "pending", PaymentAttempt.created_at < cutoff)
+        .order_by(PaymentAttempt.created_at)
+        .limit(limit)
+    )
+    return [(row.id, row.payment_id) for row in await db.execute(stmt)]
 
 
 async def finish_attempt(db: AsyncSession, attempt_id: uuid.UUID, status: str) -> None:

@@ -1,8 +1,9 @@
 """SQL for the idempotency_keys table. The insert IS the guard."""
 
 from dataclasses import dataclass
+from datetime import timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -51,3 +52,9 @@ async def store_response(
         .values(response_body=response_body)
     )
     await db.execute(stmt)
+
+
+async def delete_older_than(db: AsyncSession, seconds: float) -> int:
+    cutoff = func.now() - timedelta(seconds=seconds)
+    stmt = delete(IdempotencyKey).where(IdempotencyKey.created_at < cutoff)
+    return (await db.execute(stmt)).rowcount

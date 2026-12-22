@@ -218,7 +218,7 @@ async def test_retry_after_the_hold_is_gone_is_410(api, committed_show: Committe
     assert await attempt_statuses(committed_show, started["payment_id"]) == ["failed"]
 
 
-async def test_fail_retry_succeed_then_replay_everything_charges_once(
+async def test_fail_retry_succeed_then_replay_everything_books_once(
     api, committed_show: CommittedShow
 ):
     seats = committed_show.seat_ids[:2]
@@ -236,8 +236,9 @@ async def test_fail_retry_succeed_then_replay_everything_charges_once(
     replay = await post_payment(api, token, key)
 
     assert replay.json()["gateway_session_id"] == second
+    # The late success means the first try was charged too: flagged for refund.
     assert await attempt_statuses(committed_show, started["payment_id"]) == [
-        "failed",
+        "needs_refund",
         "succeeded",
     ]
     assert await booking_count(committed_show) == 2

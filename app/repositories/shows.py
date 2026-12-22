@@ -27,6 +27,7 @@ class ShowSummary:
     waiting_room_enabled: bool
     min_price_paise: int | None  # cheapest seat, before the booking fee
     max_price_paise: int | None
+    layout_key: str | None  # the venue's stadium drawing
 
 
 async def list_shows(
@@ -76,6 +77,7 @@ async def list_shows(
             Show.waiting_room_enabled,
             seats.c.min_price,
             seats.c.max_price,
+            Venue.layout_key,
         )
         .join(Venue, Venue.id == Show.venue_id)
         .outerjoin(seats, seats.c.show_id == Show.id)

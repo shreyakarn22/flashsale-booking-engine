@@ -1,4 +1,3 @@
-import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -11,13 +10,13 @@ from app.api.mock_gateway import router as mock_gateway_router
 from app.api.payments import router as payments_router
 from app.api.queue import router as queue_router
 from app.api.shows import router as shows_router
+from app.api.stream import router as stream_router
 from app.api.webhooks import router as webhooks_router
 from app.config import Settings, get_settings
 from app.db import create_engine, create_redis, create_session_factory
 from app.errors import register_error_handlers
 from app.logging import RequestIdMiddleware, configure_logging
 from app.services.mock_gateway import post_webhook
-from app.workers.admitter import run_admitter
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -31,21 +30,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redis = create_redis(settings)
         app.state.session_factory = create_session_factory(engine)
         app.state.redis = redis
-        admitter = None
-        if settings.admitter_enabled:
-            admitter = asyncio.create_task(
-                run_admitter(
-                    redis,
-                    per_second=settings.admit_per_second,
-                    admit_ttl_seconds=settings.admit_ttl_seconds,
-                )
-            )
+        # Separate, so that many watchers cannot use up the pool holds need.
+        pubsub_redis = create_redis(
+            settings, max_connections=settings.sse_max_connections
+        )
+        app.state.pubsub_redis = pubsub_redis
         try:
             yield
         finally:
-            if admitter is not None:
-                admitter.cancel()
-                await asyncio.gather(admitter, return_exceptions=True)
+            await pubsub_redis.aclose()
             await redis.aclose()
             await engine.dispose()
 
@@ -56,6 +49,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.include_router(health_router)
     app.include_router(shows_router)
+    app.include_router(stream_router)
     app.include_router(bookings_router)
     app.include_router(holds_router)
     app.include_router(queue_router)

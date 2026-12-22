@@ -80,21 +80,24 @@ redis.call('SET', KEYS[3], ARGV[6] .. '|' .. ARGV[1] .. '|' .. expires, 'PXAT', 
 return {1, expires}
 """
 
-# KEYS: 1 token key.  ARGV: 1 token.  Returns 1 if the hold existed, else 0.
+# KEYS: 1 token key.  ARGV: 1 token.
+# Returns {show, freed seat ids...}, or {} if there was no such hold.
 # A seat key is deleted only while it still holds THIS token (compare-and-delete).
 RELEASE_LUA = """
 local h = redis.call('HMGET', KEYS[1], 'show', 'user', 'seats')
-if not h[1] then return 0 end
+if not h[1] then return {} end
+local freed = {h[1]}
 local zkey = 'hold:user:' .. h[1] .. ':' .. h[2]
 for seat in string.gmatch(h[3], '[^,]+') do
   local k = 'hold:' .. h[1] .. ':seat:' .. seat
   if redis.call('GET', k) == ARGV[1] then
     redis.call('DEL', k)
     redis.call('ZREM', zkey, seat)
+    freed[#freed + 1] = seat
   end
 end
 redis.call('DEL', KEYS[1])
-return 1
+return freed
 """
 
 # KEYS: 1 token key.  ARGV: 1 token, 2 show, 3 user, 4 sorted seats (csv).
@@ -185,9 +188,18 @@ async def create_hold(
     return HoldAttempt("conflict", seat_ids=tuple(int(x) for x in result[1:]))
 
 
-async def release(redis: Redis, token: str) -> bool:
-    """Release (or consume) a hold. Safe to repeat. True if it still existed."""
-    return bool(await redis.eval(RELEASE_LUA, 1, token_key(token), token))
+@dataclass(frozen=True)
+class Released:
+    show_id: int
+    seat_ids: list[int]  # the seats this call actually freed
+
+
+async def release(redis: Redis, token: str) -> Released | None:
+    """Release (or consume) a hold. Safe to repeat. None if there was none."""
+    result = await redis.eval(RELEASE_LUA, 1, token_key(token), token)
+    if not result:
+        return None
+    return Released(int(result[0]), [int(s) for s in result[1:]])
 
 
 async def verify(

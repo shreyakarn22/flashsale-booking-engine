@@ -54,6 +54,17 @@ return users
 class QueueStatus:
     status: Literal["waiting", "admitted"]
     position: int | None
+    admitted_until_ms: int | None = None  # when the admission key expires
+
+
+async def _admitted_status(
+    redis: Redis, show_id: int, user_id: str
+) -> QueueStatus | None:
+    """One command answers both: admitted (the key exists) and until when."""
+    expires_ms = await redis.pexpiretime(admitted_key(show_id, user_id))
+    if expires_ms == -2:  # no such key
+        return None
+    return QueueStatus("admitted", None, expires_ms if expires_ms >= 0 else None)
 
 
 async def is_admitted(redis: Redis, show_id: int, user_id: str) -> bool:
@@ -73,15 +84,17 @@ async def join(redis: Redis, show_id: int, user_id: str) -> QueueStatus:
         show_id,
     )
     if admitted:
-        return QueueStatus("admitted", None)
+        status = await _admitted_status(redis, show_id, user_id)
+        # None: the admission ran out between the two commands.
+        return status or QueueStatus("admitted", None)
     return QueueStatus("waiting", int(position))
 
 
 async def get_status(redis: Redis, show_id: int, user_id: str) -> QueueStatus | None:
     """None if the user is neither waiting nor admitted (never joined, or expired)."""
     for _ in range(2):  # the second pass covers "admitted between my two reads"
-        if await is_admitted(redis, show_id, user_id):
-            return QueueStatus("admitted", None)
+        if admitted := await _admitted_status(redis, show_id, user_id):
+            return admitted
         rank = await redis.zrank(queue_key(show_id), user_id)
         if rank is not None:
             return QueueStatus("waiting", rank + 1)
