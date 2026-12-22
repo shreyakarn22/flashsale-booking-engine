@@ -747,10 +747,426 @@
           }
         }
       }
+    },
+    "/payments": {
+      "post": {
+        "tags": [
+          "payments"
+        ],
+        "summary": "Pay for a hold, or retry after a failure (idempotent)",
+        "operationId": "create_payment_payments_post",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentCreated"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A seat is already booked, or the hold already has a payment under another key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The hold has expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Bad body, missing Idempotency-Key, or the key was already used for another hold",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Redis is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payments/{payment_id}": {
+      "get": {
+        "tags": [
+          "payments"
+        ],
+        "summary": "Payment status, attempts and booking",
+        "operationId": "get_payment_payments__payment_id__get",
+        "parameters": [
+          {
+            "name": "payment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Payment Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown payment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "payment_id is not a UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/webhooks/payments": {
+      "post": {
+        "tags": [
+          "webhooks"
+        ],
+        "summary": "Payment result from the gateway (signed)",
+        "operationId": "payment_webhook_webhooks_payments_post",
+        "parameters": [
+          {
+            "name": "x-webhook-timestamp",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Webhook-Timestamp"
+            }
+          },
+          {
+            "name": "x-webhook-signature",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Webhook-Signature"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookAck"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bad signature or old timestamp",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown payment attempt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Bad body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No webhook secret configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "event_id": {
+                    "maxLength": 255,
+                    "minLength": 1,
+                    "pattern": "^[^\\x00]+$",
+                    "title": "Event Id",
+                    "type": "string"
+                  },
+                  "type": {
+                    "enum": [
+                      "payment.succeeded",
+                      "payment.failed"
+                    ],
+                    "title": "Type",
+                    "type": "string"
+                  },
+                  "attempt_id": {
+                    "format": "uuid",
+                    "title": "Attempt Id",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "event_id",
+                  "type",
+                  "attempt_id"
+                ],
+                "title": "WebhookEvent",
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mock-gateway/attempts/{attempt_id}/complete": {
+      "post": {
+        "tags": [
+          "mock gateway (dev only)"
+        ],
+        "summary": "Finish a pending payment attempt and send the webhook",
+        "operationId": "complete_attempt_mock_gateway_attempts__attempt_id__complete_post",
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Attempt Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MockCompletion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockCompletionResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown payment attempt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The attempt is not pending",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The webhook was not accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No webhook secret configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AttemptOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "succeeded",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "created_at",
+          "finished_at"
+        ],
+        "title": "AttemptOut"
+      },
       "BlockOut": {
         "properties": {
           "block_code": {
@@ -911,6 +1327,31 @@
               }
             ],
             "title": "Payment Id"
+          },
+          "match": {
+            "$ref": "#/components/schemas/MatchOut"
+          },
+          "seats": {
+            "items": {
+              "$ref": "#/components/schemas/OrderSeatOut"
+            },
+            "type": "array",
+            "title": "Seats"
+          },
+          "total_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Paise"
+          },
+          "qr_payload": {
+            "type": "string",
+            "title": "Qr Payload"
           }
         },
         "type": "object",
@@ -920,7 +1361,11 @@
           "seat_id",
           "user_id",
           "status",
-          "payment_id"
+          "payment_id",
+          "match",
+          "seats",
+          "total_paise",
+          "qr_payload"
         ],
         "title": "BookingOut"
       },
@@ -1074,6 +1519,320 @@
           "seat_ids"
         ],
         "title": "HoldCreated"
+      },
+      "MatchOut": {
+        "properties": {
+          "show_id": {
+            "type": "integer",
+            "title": "Show Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "home_team": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Team"
+          },
+          "away_team": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Away Team"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At"
+          },
+          "venue_name": {
+            "type": "string",
+            "title": "Venue Name"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          }
+        },
+        "type": "object",
+        "required": [
+          "show_id",
+          "name",
+          "home_team",
+          "away_team",
+          "starts_at",
+          "venue_name",
+          "city"
+        ],
+        "title": "MatchOut"
+      },
+      "MockCompletion": {
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "success",
+              "fail",
+              "pending_forever"
+            ],
+            "title": "Outcome"
+          }
+        },
+        "type": "object",
+        "required": [
+          "outcome"
+        ],
+        "title": "MockCompletion"
+      },
+      "MockCompletionResult": {
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "success",
+              "fail",
+              "pending_forever"
+            ],
+            "title": "Outcome"
+          },
+          "webhook_sent": {
+            "type": "boolean",
+            "title": "Webhook Sent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "outcome",
+          "webhook_sent"
+        ],
+        "title": "MockCompletionResult"
+      },
+      "OrderSeatOut": {
+        "properties": {
+          "booking_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Booking Id"
+          },
+          "seat_id": {
+            "type": "integer",
+            "title": "Seat Id"
+          },
+          "seat_no": {
+            "type": "string",
+            "title": "Seat No"
+          },
+          "tier": {
+            "type": "string",
+            "title": "Tier"
+          },
+          "block_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Block Code"
+          },
+          "stand_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stand Name"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
+          "row_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row Label"
+          },
+          "seat_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seat Number"
+          }
+        },
+        "type": "object",
+        "required": [
+          "booking_id",
+          "seat_id",
+          "seat_no",
+          "tier",
+          "block_code",
+          "stand_name",
+          "level",
+          "row_label",
+          "seat_number"
+        ],
+        "title": "OrderSeatOut"
+      },
+      "PaymentCreate": {
+        "properties": {
+          "hold_token": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[^\\x00]+$",
+            "title": "Hold Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hold_token"
+        ],
+        "title": "PaymentCreate"
+      },
+      "PaymentCreated": {
+        "properties": {
+          "payment_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Payment Id"
+          },
+          "gateway_session_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Gateway Session Id"
+          },
+          "amount_paise": {
+            "type": "integer",
+            "title": "Amount Paise"
+          },
+          "hold_expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Hold Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "payment_id",
+          "gateway_session_id",
+          "amount_paise",
+          "hold_expires_at"
+        ],
+        "title": "PaymentCreated"
+      },
+      "PaymentOut": {
+        "properties": {
+          "payment_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Payment Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "created",
+              "pending",
+              "awaiting_retry",
+              "succeeded",
+              "failed",
+              "needs_refund"
+            ],
+            "title": "Status"
+          },
+          "amount_paise": {
+            "type": "integer",
+            "title": "Amount Paise"
+          },
+          "show_id": {
+            "type": "integer",
+            "title": "Show Id"
+          },
+          "seat_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Seat Ids"
+          },
+          "hold_expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Hold Expires At"
+          },
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/AttemptOut"
+            },
+            "type": "array",
+            "title": "Attempts"
+          },
+          "booking_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Booking Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "payment_id",
+          "status",
+          "amount_paise",
+          "show_id",
+          "seat_ids",
+          "hold_expires_at",
+          "attempts",
+          "booking_id"
+        ],
+        "title": "PaymentOut"
       },
       "QueueJoin": {
         "properties": {
@@ -1606,6 +2365,24 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "WebhookAck": {
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "processed",
+              "duplicate",
+              "ignored"
+            ],
+            "title": "Outcome"
+          }
+        },
+        "type": "object",
+        "required": [
+          "outcome"
+        ],
+        "title": "WebhookAck"
       }
     }
   }
