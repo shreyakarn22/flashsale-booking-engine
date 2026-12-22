@@ -66,5 +66,47 @@
 1. Should the API send `layout_key` on the show detail? (carried over from D1)
 2. Should the backend expose a hold-status endpoint so the page can confirm a hold after a refresh?
 
+## D3 (payment, ticket, Playwright) - built, not committed
+
+### Done
+- `/matches/[id]/pay` (`PayScreen`, replaces `PayPlaceholder`) on the live Block C1 API, payment-intent style: `POST /payments` runs when the page opens (hold token + stored Idempotency-Key), so the exact `amount_paise` shows before paying and nothing is charged. Pay then finishes the pending attempt on the dev mock gateway; the page polls `GET /payments/{id}` every 1 s until `succeeded`, `awaiting_retry`, `needs_refund` or `failed`. A refresh sends the same key and gets the same payment back; leaving the page charges nothing.
+- Failure banner (role=alert) with the server countdown, Retry button (same key and body), needs_refund message, pending note ("Don't pay again"), "Held for you" card, dev-only "Demo: make this payment fail" box (hidden when `NODE_ENV=production`).
+- The amount on the button and in the Total row comes only from `amount_paise` (no fallback to seat prices). While the payment is being created the button says "Pay" (disabled) and the Total row says "Getting your total...". If the create fails (503) there is an error and a "Try again" button.
+- Lost hold: `useHold` takes an optional seat-map watch. If any of my held seats is not `held` in a fresh map, the hold ends the same way the countdown does (toast, back to the block). Used on both booking and pay screens. It is off while `holds_known=false`, for maps fetched before the hold existed, and while a payment is running or done.
+- `/bookings/[id]` (`TicketScreen`): every seat in order (block, row, seat number), `total_paise`, booking id, real QR of `qr_payload` (`qrcode` -> SVG paths, light panel), Add to calendar (.ics download, 4 h event assumed because the API has only a start time), Back to matches. The success pop uses `.pop`, which reduced motion already turns off.
+- `payments` and `bookings` are live groups in the code default and `.env.example`. `NEXT_PUBLIC_LIVE_GROUPS` set but empty means all mocked (unit-tested, also through `createApis("")`).
+- Mocks for payments and bookings follow the C1 rules (retry with the same key adds an attempt; success books the seats; a success for an ended hold becomes `needs_refund`).
+- `schema.d.ts` regenerated from the current `openapi.json` (C1 only).
+- Playwright (`e2e/`, `npm run test:e2e`): happy path, seat conflict suggestion, payment fail then retry, hold expiry (fake clock), all against mocks on port 3100 with its own `.next-e2e` folder; plus `live.spec.ts`, skipped unless `E2E_LIVE=1` (read-only: it never takes seats).
+- Test hook: with `NEXT_PUBLIC_E2E=1` the app puts its mock APIs on `window.__flashsaleApis` so a test can act as "someone else". It is never on in a production build: a literal `NODE_ENV !== "production"` check (so the bundler drops the code) plus the unit-tested `shouldExposeTestHook`. Checked: a production build with `NEXT_PUBLIC_E2E=1` has 0 matches in the browser bundles (`.next/static`); the only hit is a server source map, which is source text, not running code.
+- Toasts: the same message pushed twice shows once (a lost hold can be noticed by two paths at once).
+- ESLint ignores `.next-e2e`, `test-results`, `playwright-report`, `blob-report`; `.gitignore` lists the same.
+
+### Live check (real backend, show 1, throwaway users, curl)
+- Held 2 seats, `POST /payments` -> 201, `amount_paise` 550000. `gateway_session_id` equals the id of the one pending attempt in `GET /payments/{id}`.
+- Mock gateway `fail` -> `awaiting_retry`, attempt `failed`. Same key and body again -> 201, same `payment_id`, a second attempt `pending`. Hold released afterwards (204). No booking was made.
+- Replay of the same key and body while the attempt was still pending: 201, same `payment_id`, same attempt, still 1 attempt.
+
+### Playwright
+- Chromium installed. `npm run test:e2e`: 4 passed, 1 skipped (the live smoke test, because `E2E_LIVE` is not 1). The live smoke test has not been run.
+- The tests use `http://localhost:3100`, not `127.0.0.1`: Next's dev server blocks `127.0.0.1` as a dev origin, so the page never hydrated.
+
+### Decisions (to write up: docs/decisions/010-frontend-payment-retry.md is drafted; 009 belongs to backend C2)
+- Payment intent: the payment is created on page open; Pay only completes the pending attempt. Retry repeats the POST (same key and body), which adds an attempt.
+- The Idempotency-Key and body belong to the hold token and live in sessionStorage until success or abandon.
+- Polling restarts per click (`run` in the query key) so a retry never reads the old `awaiting_retry` answer.
+- A payment already running ignores the countdown reaching 0; the server's answer decides (success, needs_refund).
+
+### Things to know / deviations
+- After a refresh on a failed payment the page replays the create, which adds a fresh attempt, so you see "Pay" again, not the failure banner.
+- The backend answers a replay while an attempt is still pending with the same payment and the same attempt (checked live), so a refresh adds no extra attempt.
+- `failed` (final) has a banner but no retry; I have not seen the backend return it.
+- Per-seat release (x on a chip) is still not built (D2 note).
+- Mock shows share one seat set and one `show_id`.
+- SSE live seat updates and the real turn countdown (`admitted_until`) wait for backend C2 and move to D4, with the C2 schema regeneration.
+
+### Open questions
+1. Should the backend expose a hold-status endpoint? (carried over)
+
 ## Next
-- D3: payment + failure/retry, ticket page with real QR and .ics, SSE live seats, the real turn countdown from `admitted_until`, Playwright.
+- D4: SSE live seats, `admitted_until` turn countdown (backend C2, regenerate schema), mobile layouts, keyboard seat navigation, accessibility pass.
