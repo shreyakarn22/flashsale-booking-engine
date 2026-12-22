@@ -2,12 +2,15 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_LIVE_GROUPS, parseLiveGroups, pick } from "./live-groups";
 
 describe("parseLiveGroups", () => {
-  it("defaults to shows and queue-stats when unset", () => {
+  it("defaults to shows, queue-stats, queue, seats and holds when unset", () => {
     expect([...parseLiveGroups(undefined)].sort()).toEqual(
       [...DEFAULT_LIVE_GROUPS].sort(),
     );
     expect([...parseLiveGroups(undefined)].sort()).toEqual([
+      "holds",
+      "queue",
       "queue-stats",
+      "seats",
       "shows",
     ]);
   });

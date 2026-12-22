@@ -7,3 +7,7 @@ export type ShowDetailOut = components["schemas"]["ShowDetailOut"];
 export type BlockOut = components["schemas"]["BlockOut"];
 export type QueueStatsOut = components["schemas"]["QueueStatsOut"];
 export type ShowStatus = components["schemas"]["ShowStatus"];
+export type SeatOut = components["schemas"]["SeatOut"];
+export type SeatMapOut = components["schemas"]["SeatMapOut"];
+export type QueueOut = components["schemas"]["QueueOut"];
+export type HoldCreated = components["schemas"]["HoldCreated"];

@@ -4,6 +4,7 @@ import type { ReactElement } from "react";
 import { ApiProvider } from "@/api/context";
 import type { Apis } from "@/api/interfaces";
 import { createMockApis } from "@/api/mock";
+import { ToastProvider } from "@/components/Toasts";
 
 export function renderWithApis(ui: ReactElement, apis: Partial<Apis> = {}) {
   const client = new QueryClient({
@@ -11,7 +12,9 @@ export function renderWithApis(ui: ReactElement, apis: Partial<Apis> = {}) {
   });
   return render(
     <QueryClientProvider client={client}>
-      <ApiProvider apis={{ ...createMockApis(), ...apis }}>{ui}</ApiProvider>
+      <ApiProvider apis={{ ...createMockApis(), ...apis }}>
+        <ToastProvider>{ui}</ToastProvider>
+      </ApiProvider>
     </QueryClientProvider>,
   );
 }

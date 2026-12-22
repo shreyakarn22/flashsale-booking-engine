@@ -10,6 +10,9 @@ export function createApis(raw: string | undefined): Apis {
   return {
     shows: pick("shows", live, liveApis.shows, mock.shows),
     queueStats: pick("queue-stats", live, liveApis.queueStats, mock.queueStats),
+    seats: pick("seats", live, liveApis.seats, mock.seats),
+    queue: pick("queue", live, liveApis.queue, mock.queue),
+    holds: pick("holds", live, liveApis.holds, mock.holds),
   };
 }
 

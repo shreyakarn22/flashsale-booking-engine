@@ -5,6 +5,8 @@ export class ApiError extends Error {
     message: string,
     readonly status: number | null, // null: the request never got an answer
     readonly code: string,
+    readonly details: unknown = undefined, // e.g. { seat_ids: [...] } on a 409
+    readonly retryAfterSeconds: number | null = null, // from Retry-After (429)
   ) {
     super(message);
     this.name = "ApiError";
@@ -22,11 +24,17 @@ export function errorKind(err: unknown): ErrorKind {
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
-export async function apiFetch<T>(
+export interface ApiResult<T> {
+  data: T;
+  /** The response's Date header, used to correct for a wrong local clock. */
+  serverDate: string | null;
+}
+
+export async function apiFetchWithMeta<T>(
   path: string,
   init?: RequestInit,
   fetchImpl: FetchLike = (i, o) => fetch(i, o),
-): Promise<T> {
+): Promise<ApiResult<T>> {
   let res: Response;
   try {
     res = await fetchImpl(`/api${path}`, init);
@@ -35,11 +43,25 @@ export async function apiFetch<T>(
   }
   if (!res.ok) {
     const body = await res.json().catch(() => null);
+    const retry = Number(res.headers?.get?.("Retry-After"));
     throw new ApiError(
       body?.error?.message ?? `Request failed (${res.status})`,
       res.status,
       body?.error?.code ?? "http_error",
+      body?.error?.details,
+      Number.isFinite(retry) && retry > 0 ? retry : null,
     );
   }
-  return (await res.json()) as T;
+  const serverDate = res.headers?.get?.("Date") ?? null;
+  // 204 has no body.
+  const data = res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+  return { data, serverDate };
+}
+
+export async function apiFetch<T>(
+  path: string,
+  init?: RequestInit,
+  fetchImpl?: FetchLike,
+): Promise<T> {
+  return (await apiFetchWithMeta<T>(path, init, fetchImpl)).data;
 }

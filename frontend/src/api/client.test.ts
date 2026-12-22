@@ -58,3 +58,22 @@ describe("errorKind", () => {
     expect(errorKind(new Error("boom"))).toBe("other");
   });
 });
+
+describe("apiFetch error details", () => {
+  it("keeps details and Retry-After on the error", async () => {
+    const f = () =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({ error: { code: "rate_limited", message: "Too many", details: { seat_ids: [4] } } }),
+          { status: 429, headers: { "Retry-After": "7" } },
+        ),
+      );
+    const err = await failure(apiFetch("/holds", undefined, f));
+    expect(err.retryAfterSeconds).toBe(7);
+    expect(err.details).toEqual({ seat_ids: [4] });
+  });
+  it("returns undefined for a 204", async () => {
+    const f = () => Promise.resolve(new Response(null, { status: 204 }));
+    await expect(apiFetch("/holds/t", { method: "DELETE" }, f)).resolves.toBeUndefined();
+  });
+});

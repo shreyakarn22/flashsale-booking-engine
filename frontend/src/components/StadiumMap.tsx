@@ -8,22 +8,47 @@ interface StadiumMapProps {
   layout: VenueLayout;
   blocks: BlockOut[];
   venueName: string;
-  priceFilter: number | null;
-  hovered: string | null;
-  onHover: (blockCode: string | null) => void;
+  priceFilter?: number | null;
+  hovered?: string | null;
+  onHover?: (blockCode: string | null) => void;
+  /** preview: hover only. interactive: click opens a block. mini: a small, passive map. */
+  mode?: "preview" | "interactive" | "mini";
+  onOpen?: (blockCode: string) => void;
+  /** Interactive mode: which blocks to dim (sold out, over budget, no N together). */
+  isDimmedBlock?: (b: BlockOut) => boolean;
+  /** Mini mode: the block to highlight. */
+  highlight?: string | null;
 }
 
 /**
- * The stadium bowl. Preview mode only: hover or focus shows block info, and
- * nothing is clickable. Interactive mode arrives with the booking page (D2).
+ * The stadium bowl. Preview: hover or focus shows block info. Interactive:
+ * each block is a button and a click opens it. Mini: a passive picture with
+ * the current block highlighted.
  */
-export function StadiumMap({ layout, blocks, venueName, priceFilter, hovered, onHover }: StadiumMapProps) {
+export function StadiumMap({
+  layout,
+  blocks,
+  venueName,
+  priceFilter = null,
+  hovered = null,
+  onHover = () => {},
+  mode = "preview",
+  onOpen,
+  isDimmedBlock,
+  highlight = null,
+}: StadiumMapProps) {
+  const interactive = mode === "interactive";
+  const mini = mode === "mini";
   const bands = priceBands(blocks);
   const { x: cx, y: cy } = layout.centre;
   return (
     <svg
-      role="group"
-      aria-label={`${venueName}: ${blocks.length} blocks in two levels around the ground`}
+      role={mini ? "img" : "group"}
+      aria-label={
+        mini
+          ? `Map of ${venueName}`
+          : `${venueName}: ${blocks.length} blocks in two levels around the ground`
+      }
       viewBox="0 0 720 520"
       className="block h-auto w-full"
     >
@@ -43,8 +68,12 @@ export function StadiumMap({ layout, blocks, venueName, priceFilter, hovered, on
       {blocks.map((b) => {
         const shape = blockShape(layout, b.block_code);
         if (!shape) return null;
-        const dimmed = isDimmed(b, priceFilter);
-        const selected = hovered === b.block_code;
+        const dimmed = mini
+          ? highlight !== b.block_code
+          : isDimmedBlock
+            ? isDimmedBlock(b)
+            : isDimmed(b, priceFilter);
+        const selected = mini ? highlight === b.block_code : hovered === b.block_code;
         const soldOut = b.seats_left === 0;
         const opacity = dimmed ? 0.28 : 1;
         return (
@@ -53,13 +82,29 @@ export function StadiumMap({ layout, blocks, venueName, priceFilter, hovered, on
             className="blk"
             data-block={b.block_code}
             data-dimmed={dimmed}
-            tabIndex={0}
-            role="img"
-            aria-label={blockAriaLabel(b)}
-            onMouseEnter={() => onHover(b.block_code)}
-            onMouseLeave={() => onHover(null)}
-            onFocus={() => onHover(b.block_code)}
-            onBlur={() => onHover(null)}
+            {...(mini
+              ? { "aria-hidden": true }
+              : {
+                  tabIndex: 0,
+                  role: interactive ? "button" : "img",
+                  "aria-label": blockAriaLabel(b),
+                  onMouseEnter: () => onHover(b.block_code),
+                  onMouseLeave: () => onHover(null),
+                  onFocus: () => onHover(b.block_code),
+                  onBlur: () => onHover(null),
+                })}
+            {...(interactive
+              ? {
+                  style: { cursor: "pointer" },
+                  onClick: () => onOpen?.(b.block_code),
+                  onKeyDown: (e: React.KeyboardEvent) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onOpen?.(b.block_code);
+                    }
+                  },
+                }
+              : {})}
           >
             <path
               className="fill"
@@ -70,6 +115,7 @@ export function StadiumMap({ layout, blocks, venueName, priceFilter, hovered, on
               strokeWidth={selected ? 2.5 : 1.5}
             />
             <path d={shape.rowsD} fill="none" stroke="#0F1115" strokeOpacity="0.28" strokeWidth="1" opacity={opacity} />
+            {!mini && (
             <text
               x={shape.tx}
               y={shape.ty}
@@ -83,6 +129,7 @@ export function StadiumMap({ layout, blocks, venueName, priceFilter, hovered, on
             >
               {shape.label}
             </text>
+            )}
           </g>
         );
       })}

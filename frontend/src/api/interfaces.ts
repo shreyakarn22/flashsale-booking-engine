@@ -1,5 +1,12 @@
 // One interface per API group. Each has a live and a mock implementation.
-import type { QueueStatsOut, ShowDetailOut, ShowOut } from "./types";
+import type {
+  HoldCreated,
+  QueueOut,
+  QueueStatsOut,
+  SeatMapOut,
+  ShowDetailOut,
+  ShowOut,
+} from "./types";
 
 export interface ShowsApi {
   list(): Promise<ShowOut[]>;
@@ -10,7 +17,38 @@ export interface QueueStatsApi {
   get(showId: number): Promise<QueueStatsOut>;
 }
 
+export interface SeatsApi {
+  map(showId: number): Promise<SeatMapOut>;
+}
+
+export interface QueueApi {
+  /** Safe to repeat: joining again returns the same place. */
+  join(showId: number, userId: string): Promise<QueueOut>;
+  status(showId: number, userId: string): Promise<QueueOut>;
+}
+
+export interface CreateHoldInput {
+  showId: number;
+  seatIds: number[];
+  userId: string;
+  idempotencyKey: string;
+}
+
+export interface HoldResult {
+  hold: HoldCreated;
+  /** The response's Date header, to correct the countdown for a wrong local clock. */
+  serverDate: string | null;
+}
+
+export interface HoldsApi {
+  create(input: CreateHoldInput): Promise<HoldResult>;
+  release(token: string): Promise<void>;
+}
+
 export interface Apis {
   shows: ShowsApi;
   queueStats: QueueStatsApi;
+  seats: SeatsApi;
+  queue: QueueApi;
+  holds: HoldsApi;
 }

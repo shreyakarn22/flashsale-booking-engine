@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { ApiProvider } from "@/api/context";
 import { defaultApis } from "@/api";
 import { errorKind } from "@/api/client";
+import { ToastProvider } from "@/components/Toasts";
 
 export function Providers({ children }: { children: ReactNode }) {
   const [client] = useState(
@@ -22,7 +23,9 @@ export function Providers({ children }: { children: ReactNode }) {
   const [apis] = useState(defaultApis);
   return (
     <QueryClientProvider client={client}>
-      <ApiProvider apis={apis}>{children}</ApiProvider>
+      <ApiProvider apis={apis}>
+        <ToastProvider>{children}</ToastProvider>
+      </ApiProvider>
     </QueryClientProvider>
   );
 }

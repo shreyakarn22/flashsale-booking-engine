@@ -10,7 +10,13 @@ export const API_GROUPS = [
 ] as const;
 export type ApiGroup = (typeof API_GROUPS)[number];
 
-export const DEFAULT_LIVE_GROUPS: readonly ApiGroup[] = ["shows", "queue-stats"];
+export const DEFAULT_LIVE_GROUPS: readonly ApiGroup[] = [
+  "shows",
+  "queue-stats",
+  "queue",
+  "seats",
+  "holds",
+];
 
 export function parseLiveGroups(raw: string | undefined): Set<ApiGroup> {
   if (raw === undefined) return new Set(DEFAULT_LIVE_GROUPS);
