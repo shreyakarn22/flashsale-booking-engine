@@ -14,7 +14,8 @@ class Payment(Base):
         UniqueConstraint("idempotency_key"),
         CheckConstraint("amount_paise >= 0", name="amount_paise_non_negative"),
         CheckConstraint(
-            "status IN ('created', 'pending', 'succeeded', 'failed')",
+            "status IN ('created', 'pending', 'awaiting_retry', "
+            "'succeeded', 'failed', 'needs_refund')",
             name="status_allowed",
         ),
     )
@@ -22,9 +23,9 @@ class Payment(Base):
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
     )
-    # Not unique: a failed payment can be retried for the same hold. The
-    # webhook uses this to find the hold (and so the seats) being paid for.
-    hold_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("holds.id"))
+    # Not unique in the database; the service allows one payment per hold by
+    # locking the hold row first. The webhook finds the seats through it.
+    hold_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("holds.id"), index=True)
     amount_paise: Mapped[int]  # BIGINT paise via Base.type_annotation_map
     status: Mapped[str] = mapped_column(Text, server_default="created")
     idempotency_key: Mapped[str] = mapped_column(Text)

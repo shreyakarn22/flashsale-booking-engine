@@ -167,8 +167,25 @@ async def committed_show(migrated_pg_url: str) -> AsyncIterator[CommittedShow]:
                 # The API tests leave idempotency keys behind; the container is
                 # throwaway, so clear them all.
                 await c.execute(text("DELETE FROM idempotency_keys"))
+                await c.execute(text("DELETE FROM outbox"))
+                await c.execute(text("DELETE FROM processed_webhook_events"))
                 await c.execute(
                     text("DELETE FROM bookings WHERE show_id = ANY(:ids)"), params
+                )
+                # Payments hang off holds, attempts off payments.
+                holds = "SELECT id FROM holds WHERE show_id = ANY(:ids)"
+                payments = f"SELECT id FROM payments WHERE hold_id IN ({holds})"
+                await c.execute(
+                    text(
+                        f"DELETE FROM payment_attempts WHERE payment_id IN ({payments})"
+                    ),
+                    params,
+                )
+                await c.execute(
+                    text(f"DELETE FROM payments WHERE hold_id IN ({holds})"), params
+                )
+                await c.execute(
+                    text("DELETE FROM holds WHERE show_id = ANY(:ids)"), params
                 )
                 await c.execute(
                     text("DELETE FROM seats WHERE show_id = ANY(:ids)"), params

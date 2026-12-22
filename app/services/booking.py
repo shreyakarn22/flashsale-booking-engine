@@ -7,6 +7,7 @@ Whatever the strategy, the UNIQUE (show_id, seat_id) constraint on bookings is
 the last guard against double booking.
 """
 
+import uuid
 from typing import Literal
 
 from sqlalchemy.exc import IntegrityError
@@ -28,6 +29,7 @@ async def book_seats(
     seat_ids: list[int],
     user_id: str,
     strategy: LockStrategy | None = None,
+    payment_id: uuid.UUID | None = None,
 ) -> list[repo.BookingRow]:
     """Book every seat for the user, or none.
 
@@ -48,8 +50,8 @@ async def book_seats(
     try:
         async with db.begin_nested():
             if chosen == "pessimistic":
-                return await _book_pessimistic(db, show_id, ids, user_id)
-            return await _book_optimistic(db, show_id, ids, user_id)
+                return await _book_pessimistic(db, show_id, ids, user_id, payment_id)
+            return await _book_optimistic(db, show_id, ids, user_id, payment_id)
     except IntegrityError as exc:
         if not _is_booking_conflict(exc):
             raise
@@ -59,7 +61,11 @@ async def book_seats(
 
 
 async def _book_pessimistic(
-    db: AsyncSession, show_id: int, ids: list[int], user_id: str
+    db: AsyncSession,
+    show_id: int,
+    ids: list[int],
+    user_id: str,
+    payment_id: uuid.UUID | None,
 ) -> list[repo.BookingRow]:
     locked = await repo.lock_seats(db, show_id, ids)
     _raise_if_missing(ids, locked)
@@ -68,11 +74,15 @@ async def _book_pessimistic(
     taken = await repo.find_booked_seat_ids(db, show_id, ids)
     if taken:
         raise SeatAlreadyBooked(taken)
-    return await repo.insert_bookings(db, show_id, ids, user_id)
+    return await _insert(db, show_id, ids, user_id, payment_id)
 
 
 async def _book_optimistic(
-    db: AsyncSession, show_id: int, ids: list[int], user_id: str
+    db: AsyncSession,
+    show_id: int,
+    ids: list[int],
+    user_id: str,
+    payment_id: uuid.UUID | None,
 ) -> list[repo.BookingRow]:
     # Versions first, then bookings: the version we compare against is never
     # newer than the bookings we looked at.
@@ -85,7 +95,19 @@ async def _book_optimistic(
         if await repo.bump_seat_version(db, show_id, seat_id, versions[seat_id]) == 0:
             # Someone changed this seat since we read it. No retry.
             raise SeatAlreadyBooked([seat_id])
-    return await repo.insert_bookings(db, show_id, ids, user_id)
+    return await _insert(db, show_id, ids, user_id, payment_id)
+
+
+async def _insert(
+    db: AsyncSession,
+    show_id: int,
+    ids: list[int],
+    user_id: str,
+    payment_id: uuid.UUID | None,
+) -> list[repo.BookingRow]:
+    # Only a paid booking has a payment to link.
+    paid = {} if payment_id is None else {"payment_id": payment_id}
+    return await repo.insert_bookings(db, show_id, ids, user_id, **paid)
 
 
 def _raise_if_missing(wanted: list[int], found: list[int]) -> None:

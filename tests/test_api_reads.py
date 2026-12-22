@@ -151,14 +151,17 @@ async def test_get_booking_returns_the_row(
     resp = await api.get(f"/bookings/{booking_id}")
 
     assert resp.status_code == 200
-    assert resp.json() == {
-        "id": booking_id,
-        "show_id": committed_show.show_id,
-        "seat_id": seat,
-        "user_id": "alice",
-        "status": "confirmed",
-        "payment_id": None,
-    }
+    assert (
+        resp.json().items()
+        >= {
+            "id": booking_id,
+            "show_id": committed_show.show_id,
+            "seat_id": seat,
+            "user_id": "alice",
+            "status": "confirmed",
+            "payment_id": None,
+        }.items()
+    )
 
 
 async def test_get_unknown_booking_is_404(api: httpx.AsyncClient):

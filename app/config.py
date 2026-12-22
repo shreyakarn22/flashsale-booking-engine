@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -29,8 +29,16 @@ class Settings(BaseSettings):
     admitter_enabled: bool = True
 
     # Booking fee in basis points (1000 = 10%), added per seat on top of the
-    # price. Display only until Block C charges it.
+    # price. POST /payments charges it.
     booking_fee_bps: int = Field(default=1000, ge=0, le=10_000)
+
+    # Payment webhook. No default secret: a default would be public, so anyone
+    # could forge a "payment succeeded". Unset means the webhook answers 503.
+    webhook_secret: SecretStr | None = None
+    webhook_tolerance_seconds: int = Field(default=300, gt=0)
+    # Dev only: a fake gateway that can "complete" a payment. Off by default.
+    mock_gateway_enabled: bool = False
+    mock_gateway_webhook_url: str = "http://127.0.0.1:8000/webhooks/payments"
 
     # Rate limiter: one token bucket per (endpoint, user_id).
     rate_limit_enabled: bool = True

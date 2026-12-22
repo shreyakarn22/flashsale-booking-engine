@@ -112,6 +112,29 @@ return 1
 """
 
 
+# KEYS: 1 token key.  ARGV: 1 token.
+# Returns {show, user, seats csv, expires ms} while the hold still owns every
+# one of its seats, else {}.
+READ_LUA = """
+local h = redis.call('HMGET', KEYS[1], 'show', 'user', 'seats')
+if not h[1] then return {} end
+for seat in string.gmatch(h[3], '[^,]+') do
+  if redis.call('GET', 'hold:' .. h[1] .. ':seat:' .. seat) ~= ARGV[1] then
+    return {}
+  end
+end
+return {h[1], h[2], h[3], redis.call('PEXPIRETIME', KEYS[1])}
+"""
+
+
+@dataclass(frozen=True)
+class LiveHold:
+    show_id: int
+    user_id: str
+    seat_ids: list[int]
+    expires_ms: int
+
+
 @dataclass(frozen=True)
 class HoldAttempt:
     status: Literal["created", "replayed", "key_reused", "conflict", "limit"]
@@ -184,3 +207,29 @@ async def held_seat_ids(redis: Redis, show_id: int, seat_ids: list[int]) -> list
         return []
     values = await redis.mget([seat_key(show_id, s) for s in seat_ids])
     return [s for s, v in zip(seat_ids, values, strict=True) if v is not None]
+
+
+async def read_hold(redis: Redis, token: str) -> LiveHold | None:
+    """What a live hold covers. None if unknown, expired or released."""
+    result = await redis.eval(READ_LUA, 1, token_key(token), token)
+    if not result:
+        return None
+    show, user, seats, expires = result
+    return LiveHold(
+        show_id=int(show),
+        user_id=user.decode(),
+        seat_ids=[int(s) for s in seats.decode().split(",")],
+        expires_ms=int(expires),
+    )
+
+
+async def seats_held_by_others(
+    redis: Redis, show_id: int, seat_ids: list[int], token: str
+) -> list[int]:
+    """The seats (of those asked about) held now under a DIFFERENT token."""
+    values = await redis.mget([seat_key(show_id, s) for s in seat_ids])
+    return [
+        s
+        for s, v in zip(seat_ids, values, strict=True)
+        if v is not None and v.decode() != token
+    ]

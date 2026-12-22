@@ -355,6 +355,7 @@ async def test_id_columns_are_bigint_or_uuid_as_decided(conn: AsyncConnection):
         "holds": "uuid",
         "bookings": "uuid",
         "payments": "uuid",
+        "payment_attempts": "uuid",
     }
 
 

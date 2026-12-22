@@ -15,6 +15,8 @@ APP_TABLES = {
     "holds",
     "bookings",
     "payments",
+    "payment_attempts",
+    "processed_webhook_events",
     "outbox",
     "idempotency_keys",
 }

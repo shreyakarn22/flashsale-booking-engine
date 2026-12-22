@@ -18,7 +18,13 @@ from app.errors import (
 )
 from app.repositories import bookings as bookings_repo
 from app.repositories import holds as holds_repo
-from app.schemas.bookings import BookingCreate, BookingOut, BookingsCreated
+from app.schemas.bookings import (
+    BookingCreate,
+    BookingOut,
+    BookingsCreated,
+    MatchOut,
+    OrderSeatOut,
+)
 from app.schemas.errors import ErrorResponse
 from app.services.idempotent_booking import IdempotencyKeyReused, book_idempotently
 
@@ -155,4 +161,15 @@ async def get_booking(booking_id: uuid.UUID, db: SessionDep, request: Request):
     booking = await bookings_repo.get_booking(db, booking_id)
     if booking is None:
         return error_response(request, 404, "booking_not_found", "Booking not found")
-    return BookingOut(**vars(booking))
+    seats = await bookings_repo.order_seats(db, booking)
+    match = await bookings_repo.match_info(db, booking.show_id)
+    total = None
+    if booking.payment_id is not None:
+        total = await bookings_repo.amount_paid(db, booking.payment_id)
+    return BookingOut(
+        **vars(booking),
+        match=MatchOut(**vars(match)),
+        seats=[OrderSeatOut(**vars(s)) for s in seats],
+        total_paise=total,
+        qr_payload=str(seats[0].booking_id),
+    )

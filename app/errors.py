@@ -1,4 +1,5 @@
 import logging
+import uuid
 from http import HTTPStatus
 from typing import Any
 
@@ -51,6 +52,22 @@ class HoldMismatch(BookingError):
 
 class NotAdmitted(BookingError):
     """The waiting room is required and this user has not been admitted."""
+
+
+class PaymentExists(BookingError):
+    """This hold already has a payment under another Idempotency-Key."""
+
+    def __init__(self, payment_id: uuid.UUID):
+        self.payment_id = payment_id
+        super().__init__(f"payment already exists: {payment_id}")
+
+
+class UnknownAttempt(BookingError):
+    """No payment attempt has this id."""
+
+
+class AttemptNotPending(BookingError):
+    """The attempt already succeeded or failed."""
 
 
 class RateLimited(Exception):
