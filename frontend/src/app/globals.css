@@ -1,0 +1,88 @@
+@import "tailwindcss";
+
+/* Design tokens (spec section 4). */
+@theme inline {
+  --color-bg: #0f1115;
+  --color-surface-1: #171a21;
+  --color-surface-2: #1e222b;
+  --color-surface-3: #262b36;
+  --color-header: #13161c;
+  --color-line: #262b36;
+  --color-line-strong: #2e3440;
+  --color-text: #eceef2;
+  --color-muted: #a3a9b6;
+  --color-faint: #7d8494;
+  --color-accent: #a99bff;
+  --color-accent-soft: #2a2440;
+  --color-accent-soft-text: #c9c0ff;
+  --color-success: #5bd49a;
+  --color-success-bg: #17302a;
+  --color-warning: #f2c46b;
+  --color-warning-bg: #3a2f1a;
+  --color-danger: #ff8a80;
+  --color-danger-bg: #3a1f22;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-heading: var(--font-space-grotesk), sans-serif;
+}
+
+html {
+  background: var(--color-bg);
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* Motion: 150-350 ms ease. */
+.pulse {
+  animation: pulse 1.6s ease-in-out infinite;
+}
+.pop {
+  animation: pop 0.35s ease-out;
+}
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes pop {
+  0% {
+    transform: scale(0.8);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.blk path.fill {
+  transition:
+    opacity 0.3s ease,
+    filter 0.2s ease;
+}
+.blk:hover path.fill,
+.blk:focus path.fill {
+  filter: brightness(1.18);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse,
+  .pop {
+    animation: none !important;
+  }
+  .blk path.fill {
+    transition: none;
+  }
+}

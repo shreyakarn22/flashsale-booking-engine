@@ -10,6 +10,10 @@
       "Bash(git diff *)",
       "Bash(git log)",
       "Bash(git log *)",
+      "Bash(npm run *)",
+      "Bash(npm test)",
+      "Bash(npx tsc --noEmit)",
+      "Bash(npx openapi-typescript *)",
       "PowerShell(uv run pytest *)",
       "PowerShell(uv run ruff *)",
       "PowerShell(uv run pre-commit *)",
@@ -18,7 +22,11 @@
       "PowerShell(git diff)",
       "PowerShell(git diff *)",
       "PowerShell(git log)",
-      "PowerShell(git log *)"
+      "PowerShell(git log *)",
+      "PowerShell(npm run *)",
+      "PowerShell(npm test)",
+      "PowerShell(npx tsc --noEmit)",
+      "PowerShell(npx openapi-typescript *)"
     ],
     "deny": [
       "Bash(git commit)",
