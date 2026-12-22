@@ -25,7 +25,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const push = useCallback(
     (message: string, action?: ToastAction) => {
       const id = nextId++;
-      setItems((l) => [...l.slice(-2), { id, message, action }]);
+      // The same message twice (two ways of noticing one event) shows once.
+      setItems((l) =>
+        l.some((t) => t.message === message && !t.action && !action)
+          ? l
+          : [...l.slice(-2), { id, message, action }],
+      );
       setTimeout(() => dismiss(id), SHOW_MS);
     },
     [dismiss],

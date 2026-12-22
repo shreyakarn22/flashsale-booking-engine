@@ -1,6 +1,10 @@
 // One interface per API group. Each has a live and a mock implementation.
 import type {
+  BookingOut,
   HoldCreated,
+  MockOutcome,
+  PaymentCreated,
+  PaymentOut,
   QueueOut,
   QueueStatsOut,
   SeatMapOut,
@@ -45,10 +49,30 @@ export interface HoldsApi {
   release(token: string): Promise<void>;
 }
 
+export interface CreatePaymentInput {
+  holdToken: string;
+  /** Reused on every retry of the same payment. */
+  idempotencyKey: string;
+}
+
+export interface PaymentsApi {
+  /** Safe to repeat with the same key and body: the backend adds an attempt. */
+  create(input: CreatePaymentInput): Promise<PaymentCreated>;
+  get(paymentId: string): Promise<PaymentOut>;
+  /** Dev mock gateway: finish a pending attempt and send the webhook. */
+  mockComplete(attemptId: string, outcome: MockOutcome): Promise<void>;
+}
+
+export interface BookingsApi {
+  get(bookingId: string): Promise<BookingOut>;
+}
+
 export interface Apis {
   shows: ShowsApi;
   queueStats: QueueStatsApi;
   seats: SeatsApi;
   queue: QueueApi;
   holds: HoldsApi;
+  payments: PaymentsApi;
+  bookings: BookingsApi;
 }

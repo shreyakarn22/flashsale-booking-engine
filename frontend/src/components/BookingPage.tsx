@@ -45,14 +45,24 @@ export function BookingPage({ id }: { id: number }) {
   const [retryAfter, setRetryAfter] = useState<number | null>(null);
   const holdBlock = useRef<string | null>(null);
 
-  const { hold, remaining, create, release } = useHold(id, () => {
-    // Expiry: back to the block, selection cleared, the spec's toast.
-    setSelected([]);
-    setStep("block");
-    setBlockCode((c) => holdBlock.current ?? c);
-    toasts.push(EXPIRED_TOAST);
-    void map.refetch();
-  });
+  const { hold, remaining, create, release } = useHold(
+    id,
+    () => {
+      // Expiry (countdown or the seat map): back to the block, selection
+      // cleared, the spec's toast.
+      setSelected([]);
+      setStep("block");
+      setBlockCode((c) => holdBlock.current ?? c);
+      toasts.push(EXPIRED_TOAST);
+      void map.refetch();
+    },
+    {
+      seats: map.data?.seats,
+      holdsKnown: map.data?.holds_known ?? true,
+      updatedAtMs: map.dataUpdatedAt,
+      paymentInFlight: false,
+    },
+  );
 
   const waitingRoomOn = show.data ? show.data.waiting_count !== null : false;
   const admission = useAdmission(id, userId, waitingRoomOn && !hold);

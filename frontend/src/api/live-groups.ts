@@ -6,6 +6,7 @@ export const API_GROUPS = [
   "seats",
   "queue",
   "holds",
+  "payments",
   "bookings",
 ] as const;
 export type ApiGroup = (typeof API_GROUPS)[number];
@@ -16,6 +17,8 @@ export const DEFAULT_LIVE_GROUPS: readonly ApiGroup[] = [
   "queue",
   "seats",
   "holds",
+  "payments",
+  "bookings",
 ];
 
 export function parseLiveGroups(raw: string | undefined): Set<ApiGroup> {

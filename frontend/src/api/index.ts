@@ -13,6 +13,8 @@ export function createApis(raw: string | undefined): Apis {
     seats: pick("seats", live, liveApis.seats, mock.seats),
     queue: pick("queue", live, liveApis.queue, mock.queue),
     holds: pick("holds", live, liveApis.holds, mock.holds),
+    payments: pick("payments", live, liveApis.payments, mock.payments),
+    bookings: pick("bookings", live, liveApis.bookings, mock.bookings),
   };
 }
 

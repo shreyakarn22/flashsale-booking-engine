@@ -1,7 +1,10 @@
 import { apiFetch, apiFetchWithMeta } from "./client";
 import type { Apis } from "./interfaces";
 import type {
+  BookingOut,
   HoldCreated,
+  PaymentCreated,
+  PaymentOut,
   QueueOut,
   QueueStatsOut,
   SeatMapOut,
@@ -43,5 +46,24 @@ export const liveApis: Apis = {
     release: async (token) => {
       await apiFetch<void>(`/holds/${encodeURIComponent(token)}`, { method: "DELETE" });
     },
+  },
+  payments: {
+    create: ({ holdToken, idempotencyKey }) => {
+      const init = json({ hold_token: holdToken });
+      return apiFetch<PaymentCreated>("/payments", {
+        ...init,
+        headers: { ...(init.headers as Record<string, string>), "Idempotency-Key": idempotencyKey },
+      });
+    },
+    get: (id) => apiFetch<PaymentOut>(`/payments/${encodeURIComponent(id)}`),
+    mockComplete: async (attemptId, outcome) => {
+      await apiFetch<unknown>(
+        `/mock-gateway/attempts/${encodeURIComponent(attemptId)}/complete`,
+        json({ outcome }),
+      );
+    },
+  },
+  bookings: {
+    get: (id) => apiFetch<BookingOut>(`/bookings/${encodeURIComponent(id)}`),
   },
 };

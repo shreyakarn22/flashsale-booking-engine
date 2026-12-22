@@ -1,7 +1,9 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { ApiError } from "./client";
 import { useApis } from "./context";
+import { mapPayment } from "@/lib/paymentState";
 
 // Live numbers on the match page refresh every 3 s (spec section 9).
 export const POLL_MS = 3000;
@@ -79,5 +81,38 @@ export function useAdmission(showId: number, userId: string, enabled: boolean) {
     retry: false,
     gcTime: 0,
     staleTime: Infinity,
+  });
+}
+
+export const PAYMENT_POLL_MS = 1000;
+
+/**
+ * Polls one payment until it is succeeded, awaiting_retry, needs_refund or
+ * failed. `run` changes on every pay/retry click so the first poll after a
+ * retry is fresh, never the old "awaiting_retry" answer.
+ */
+export function usePayment(paymentId: string | null, run: number) {
+  const { payments } = useApis();
+  return useQuery({
+    queryKey: ["payment", paymentId, run],
+    queryFn: () => payments.get(paymentId as string),
+    enabled: paymentId !== null,
+    gcTime: 0,
+    retry: false,
+    refetchInterval: (q) => {
+      if (q.state.error instanceof ApiError && q.state.error.status === 404) return false;
+      // No answer yet (or a hiccup): keep trying. Never stop on a blip.
+      if (!q.state.data) return PAYMENT_POLL_MS;
+      return mapPayment(q.state.data).keepPolling ? PAYMENT_POLL_MS : false;
+    },
+  });
+}
+
+export function useBooking(bookingId: string) {
+  const { bookings } = useApis();
+  return useQuery({
+    queryKey: ["booking", bookingId],
+    queryFn: () => bookings.get(bookingId),
+    retry: false,
   });
 }

@@ -191,10 +191,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pay for a hold, or retry after a failure (idempotent) */
+        post: operations["create_payment_payments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payments/{payment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payment status, attempts and booking */
+        get: operations["get_payment_payments__payment_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Payment result from the gateway (signed) */
+        post: operations["payment_webhook_webhooks_payments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mock-gateway/attempts/{attempt_id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finish a pending payment attempt and send the webhook */
+        post: operations["complete_attempt_mock_gateway_attempts__attempt_id__complete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AttemptOut */
+        AttemptOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "succeeded" | "failed";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
+        };
         /** BlockOut */
         BlockOut: {
             /** Block Code */
@@ -255,6 +343,13 @@ export interface components {
             status: string;
             /** Payment Id */
             payment_id: string | null;
+            match: components["schemas"]["MatchOut"];
+            /** Seats */
+            seats: components["schemas"]["OrderSeatOut"][];
+            /** Total Paise */
+            total_paise: number | null;
+            /** Qr Payload */
+            qr_payload: string;
         };
         /** BookingsCreated */
         BookingsCreated: {
@@ -305,6 +400,121 @@ export interface components {
             expires_at: string;
             /** Seat Ids */
             seat_ids: number[];
+        };
+        /** MatchOut */
+        MatchOut: {
+            /** Show Id */
+            show_id: number;
+            /** Name */
+            name: string;
+            /** Home Team */
+            home_team: string | null;
+            /** Away Team */
+            away_team: string | null;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /** Venue Name */
+            venue_name: string;
+            /** City */
+            city: string | null;
+        };
+        /** MockCompletion */
+        MockCompletion: {
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "success" | "fail" | "pending_forever";
+        };
+        /** MockCompletionResult */
+        MockCompletionResult: {
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "success" | "fail" | "pending_forever";
+            /** Webhook Sent */
+            webhook_sent: boolean;
+        };
+        /** OrderSeatOut */
+        OrderSeatOut: {
+            /**
+             * Booking Id
+             * Format: uuid
+             */
+            booking_id: string;
+            /** Seat Id */
+            seat_id: number;
+            /** Seat No */
+            seat_no: string;
+            /** Tier */
+            tier: string;
+            /** Block Code */
+            block_code: string | null;
+            /** Stand Name */
+            stand_name: string | null;
+            /** Level */
+            level: string | null;
+            /** Row Label */
+            row_label: string | null;
+            /** Seat Number */
+            seat_number: number | null;
+        };
+        /** PaymentCreate */
+        PaymentCreate: {
+            /** Hold Token */
+            hold_token: string;
+        };
+        /** PaymentCreated */
+        PaymentCreated: {
+            /**
+             * Payment Id
+             * Format: uuid
+             */
+            payment_id: string;
+            /**
+             * Gateway Session Id
+             * Format: uuid
+             */
+            gateway_session_id: string;
+            /** Amount Paise */
+            amount_paise: number;
+            /**
+             * Hold Expires At
+             * Format: date-time
+             */
+            hold_expires_at: string;
+        };
+        /** PaymentOut */
+        PaymentOut: {
+            /**
+             * Payment Id
+             * Format: uuid
+             */
+            payment_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "created" | "pending" | "awaiting_retry" | "succeeded" | "failed" | "needs_refund";
+            /** Amount Paise */
+            amount_paise: number;
+            /** Show Id */
+            show_id: number;
+            /** Seat Ids */
+            seat_ids: number[];
+            /**
+             * Hold Expires At
+             * Format: date-time
+             */
+            hold_expires_at: string;
+            /** Attempts */
+            attempts: components["schemas"]["AttemptOut"][];
+            /** Booking Id */
+            booking_id: string | null;
         };
         /** QueueJoin */
         QueueJoin: {
@@ -458,6 +668,14 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** WebhookAck */
+        WebhookAck: {
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "processed" | "duplicate" | "ignored";
         };
     };
     responses: never;
@@ -1007,6 +1225,264 @@ export interface operations {
                 };
             };
             /** @description Redis is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_payment_payments_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentCreated"];
+                };
+            };
+            /** @description A seat is already booked, or the hold already has a payment under another key */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The hold has expired */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad body, missing Idempotency-Key, or the key was already used for another hold */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Rate limited (Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Redis is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_payment_payments__payment_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentOut"];
+                };
+            };
+            /** @description Unknown payment */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description payment_id is not a UUID */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    payment_webhook_webhooks_payments_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-webhook-timestamp"?: string | null;
+                "x-webhook-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Event Id */
+                    event_id: string;
+                    /**
+                     * Type
+                     * @enum {string}
+                     */
+                    type: "payment.succeeded" | "payment.failed";
+                    /**
+                     * Attempt Id
+                     * Format: uuid
+                     */
+                    attempt_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookAck"];
+                };
+            };
+            /** @description Bad signature or old timestamp */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unknown payment attempt */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No webhook secret configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    complete_attempt_mock_gateway_attempts__attempt_id__complete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MockCompletion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MockCompletionResult"];
+                };
+            };
+            /** @description Unknown payment attempt */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The attempt is not pending */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The webhook was not accepted */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No webhook secret configured */
             503: {
                 headers: {
                     [name: string]: unknown;
