@@ -14,6 +14,7 @@
 - Block C0: matches and stadium seating. Migration `c5d2e8f1a370` (venues city + layout_key; shows teams, sale_opens_at, waiting_room_enabled; seats block_code, stand_name, level, row_label, seat_number, view_score, restricted_view, UNIQUE per position). `app/services/catalog.py` (booking fee, view score, show status as pure functions). Seed rewritten (`seed_matches`): 3 venues, 6 matches, 500 seats each in 12 blocks x 5 rows. API: GET /shows with city and date filters and the new fields, GET /shows/{id} with blocks, richer seat map, GET /shows/{id}/queue/stats. `BOOKING_FEE_BPS` setting. Waiting room required by the global setting or the show's flag. Draft decision record: docs/decisions/007. Hypothesis added as a dev dependency. 325 tests pass, ruff clean, break-it drills run (see the report). `docs/frontend/openapi.json` regenerated.
 - Block C1: payment, signed webhook, outbox. Migration `d7a1f3c9b240` (payment_attempts, processed_webhook_events, payment states awaiting_retry and needs_refund, lookup indexes). POST /payments (server-computed amount, idempotent, retry adds an attempt, rate limited per hold owner), GET /payments/{id}, POST /webhooks/payments (HMAC, 5 min tolerance, replay and duplicate safe, books and writes the outbox in one transaction), dev-only mock gateway, GET /bookings/{id} returns the whole order with a QR payload. 387 tests pass, ruff clean, three break-it drills matched their predictions. No dependency added. Draft decision record: docs/decisions/008. `docs/frontend/openapi.json` regenerated.
 - Block C2: Celery worker + Beat (admitter, outbox publisher, hold expiry, payment sweeper, idempotency key cleanup), live seat updates over SSE, `admitted_until` on queue status, `layout_key` on shows. Migration `f3b8d1c6a925` (outbox retry columns, `needs_refund` attempt status). A late success webhook is now applied, and a second success marks that attempt `needs_refund`. Dependency added: celery[redis]. 431 tests pass, ruff clean, three break-it drills matched. Draft decision record: docs/decisions/009. `docs/frontend/openapi.json` regenerated.
+- Block C3: load test tooling. `python -m app.bench reset|verify` (a separate benchmark show), `k6/flash_sale_1k.js` (1,000 users; 500 seats x 2, or hot seats 50 x 20), docs/benchmarks/README.md with run steps and an empty results table. Trial runs showed errors under the burst (item 22); no results recorded yet. Draft decision record: docs/decisions/011. No Python dependency added.
 ## Running locally
 All commands are PowerShell, run from the project folder. Use one VS Code terminal for each of the last three.
 
@@ -38,9 +39,11 @@ Expected: the worker prints `ready.`; Beat prints `beat: Starting...`; the worke
 
 **The waiting room admits nobody unless Beat AND the worker are running.** Live `booked` updates, hold expiry, the payment timeout and key cleanup need both too. Restart the worker and Beat after changing code or `.env`. Stop each with Ctrl+C.
 ## Current slice
+- Block C3: run the four rows in docs/benchmarks/README.md and fill in the results
 - Block C2: apply the migration to the dev database, try the three processes, then commit
 - Block C1, C0 and B: confirm the dev database steps and that CI is green
 ## Next
+- Tune for the burst (item 22), then rerun the load test
 - Live updates in the frontend (the API side is ready)
 ## Open questions
 1. POST /bookings still books without payment (kept for the k6 benchmark). Remove or restrict it before any real deployment.
@@ -64,5 +67,6 @@ Expected: the worker prints `ready.`; Beat prints `beat: Starting...`; the worke
 19. Dead-lettered outbox rows and `needs_refund` attempts are only logged and flagged. Nobody is alerted.
 20. Each open seat stream holds one Redis connection (up to `SSE_MAX_CONNECTIONS`). One shared subscription per API instance would scale further; decide after k6.
 21. processed_webhook_events rows are still never deleted (item 17).
+22. First load-test finding, untuned: under 1,000 simultaneous requests, many connections are refused (cause not proven) and Redis raises MaxConnectionsError (pool of 100). The database pool is 15. Tuning needs my OK.
 ## Deferred to end of week 1
-- Day 1 quiz (5 questions); rewrite decision records 001, 002, 003, 004, 005, 006, 007, 008 and 009 in my own words
+- Day 1 quiz (5 questions); rewrite decision records 001, 002, 003, 004, 005, 006, 007, 008, 009 and 011 in my own words
