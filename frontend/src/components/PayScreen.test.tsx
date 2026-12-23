@@ -61,6 +61,21 @@ describe("PayScreen", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
+  it("while the seat map loads, the held card is a skeleton, not an empty card with a 0 total", async () => {
+    const { apis } = await withHold();
+    const seats = { map: () => new Promise<never>(() => {}) };
+    renderWithApis(<PayScreen id={1} />, { ...apis, seats });
+    expect(await screen.findByRole("status", { name: "Loading your held seats" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Held for you" })).toBeNull();
+  });
+
+  it("while the payment is being created, the total is a skeleton", async () => {
+    const { apis } = await withHold();
+    const payments = { ...apis.payments, create: () => new Promise<never>(() => {}) };
+    renderWithApis(<PayScreen id={1} />, withPayments(apis, payments));
+    expect(await screen.findByRole("status", { name: "Getting your total" })).toBeInTheDocument();
+  });
+
   it("success: Pay completes the attempt and goes to the ticket page", async () => {
     const user = userEvent.setup();
     const { apis } = await withHold();
@@ -98,7 +113,7 @@ describe("PayScreen", () => {
     expect(second.payment_id).toBe(first.payment_id);
   });
 
-  it("a refresh replays the same payment with the same key, and leaving charged nothing", async () => {
+  it("a refresh reads the stored payment with GET (no second POST) and leaving charged nothing", async () => {
     const { apis } = await withHold();
     const create = vi.fn(apis.payments.create);
     const mockComplete = vi.fn(apis.payments.mockComplete);
@@ -109,12 +124,44 @@ describe("PayScreen", () => {
     renderWithApis(<PayScreen id={1} />, withPayments(apis, payments));
     await screen.findByRole("button", { name: /^Pay ₹/ });
 
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(mockComplete).not.toHaveBeenCalled();
+    const id = (await create.mock.results[0].value).payment_id;
+    expect((await apis.payments.get(id)).attempts).toHaveLength(1);
+  });
+
+  it("a refresh after a failed payment restores the failure banner and Retry, not a plain Pay, with no new attempt", async () => {
+    const user = userEvent.setup();
+    const { apis } = await withHold();
+    const first = renderWithApis(<PayScreen id={1} />, apis);
+    await user.click(await screen.findByLabelText(/Demo: make this payment fail/));
+    await user.click(await screen.findByRole("button", { name: /^Pay ₹/ }));
+    expect(await screen.findByText("Payment didn't go through", undefined, { timeout: 5000 })).toBeInTheDocument();
+    first.unmount();
+
+    const create = vi.fn(apis.payments.create);
+    renderWithApis(<PayScreen id={1} />, withPayments(apis, { ...apis.payments, create }));
+    expect(await screen.findByText("Payment didn't go through", undefined, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Retry ₹/ })).toBeEnabled();
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("the sweeper failed the attempt while the page was open: Pay still succeeds (re-POST, then complete)", async () => {
+    const user = userEvent.setup();
+    const { apis } = await withHold();
+    const create = vi.fn(apis.payments.create);
+    const payments = { ...apis.payments, create };
+    renderWithApis(<PayScreen id={1} />, withPayments(apis, payments));
+    const button = await screen.findByRole("button", { name: /^Pay ₹/ });
+    const created = await create.mock.results[0].value;
+    // 120 s pass: the backend fails the pending attempt.
+    const attempt = (await apis.payments.get(created.payment_id)).attempts[0];
+    await apis.payments.mockComplete(attempt.id, "fail");
+
+    await user.click(button);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(goesToTicket()), { timeout: 5000 });
     expect(create).toHaveBeenCalledTimes(2);
     expect(create.mock.calls[1][0]).toEqual(create.mock.calls[0][0]);
-    const id = (await create.mock.results[0].value).payment_id;
-    expect((await create.mock.results[1].value).payment_id).toBe(id);
-    expect(mockComplete).not.toHaveBeenCalled();
-    expect((await apis.payments.get(id)).attempts).toHaveLength(1);
   });
 
   it("needs_refund: shows the refund message and no Retry", async () => {

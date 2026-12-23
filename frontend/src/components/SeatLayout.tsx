@@ -1,9 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { SeatOut } from "@/api/types";
 import { LAYOUT_H, LAYOUT_W, ROW_LABELS, SEAT_H, SEAT_W, rowLabelPoint, seatPoint } from "@/lib/seatGeometry";
+import { NAV_KEYS, nextSeatId, type NavKey, type NavRow } from "@/lib/seatNav";
 import { bestViewCut, seatUiState, type SeatUiState } from "@/lib/seatState";
+import { PHONE_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
+import { clampZoom, pinchZoom, stepZoom, ZOOM_MAX, ZOOM_MIN, ZOOM_PHONE_DEFAULT } from "@/lib/zoom";
 
 interface SeatLayoutProps {
   seats: SeatOut[]; // one block's seats
@@ -79,12 +82,96 @@ export function SeatLayout({
     return () => clearTimeout(timers);
   }, [seats]);
 
+  // Zoom (phones): buttons or a two-finger pinch. null = the default for this screen.
+  const phone = useMediaQuery(PHONE_QUERY);
+  const [zoomChoice, setZoomChoice] = useState<number | null>(null);
+  const zoom = zoomChoice ?? (phone ? ZOOM_PHONE_DEFAULT : 1);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const pinch = useRef<{ dist: number; zoom: number } | null>(null);
+  const hintId = useId();
+
+  // Start in the middle of a zoomed-in layout, not at its left edge.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el && phone) el.scrollLeft = Math.max(0, (el.scrollWidth - el.clientWidth) / 2);
+  }, [phone]);
+
+  const touchDist = (t: React.TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+
+  // Keyboard: one seat is the tab stop (roving tabindex); arrow keys move it.
+  const navRows: NavRow[] = useMemo(
+    () => rows.map((r) => ({ seats: r.seats.map((seat, i) => ({ id: seat.id, x: seatPoint(r.index, r.seats.length, i).x })) })),
+    [rows],
+  );
+  const firstId = useMemo(
+    () => (seats.find((s) => s.status === "available" && rows[0]?.seats.includes(s)) ?? rows[0]?.seats[0])?.id ?? null,
+    [seats, rows],
+  );
+  const [activeRaw, setActive] = useState<number | null>(null);
+  const activeId = activeRaw !== null && seats.some((s) => s.id === activeRaw) ? activeRaw : firstId;
+  const seatRefs = useRef(new Map<number, HTMLButtonElement>());
+  function onSeatKeyDown(e: React.KeyboardEvent, id: number) {
+    if (!NAV_KEYS.includes(e.key)) return;
+    e.preventDefault();
+    const next = nextSeatId(navRows, id, e.key as NavKey);
+    if (next !== null) seatRefs.current.get(next)?.focus();
+  }
+
   return (
-    <div className="overflow-x-auto">
+    <div>
+      {phone && (
+        <div role="group" aria-label="Zoom the seat layout" className="mb-2 flex items-center justify-end gap-2">
+          <span aria-hidden="true" className="mr-1 text-xs text-faint">
+            {Math.round(zoom * 100)}%
+          </span>
+          <button
+            type="button"
+            aria-label="Zoom out"
+            disabled={zoom <= ZOOM_MIN}
+            onClick={() => setZoomChoice(stepZoom(zoom, -1))}
+            className="inline-flex size-11 cursor-pointer items-center justify-center rounded-xl border border-line-strong bg-surface-2 text-lg font-bold text-text disabled:opacity-40"
+          >
+            −
+          </button>
+          <button
+            type="button"
+            aria-label="Zoom in"
+            disabled={zoom >= ZOOM_MAX}
+            onClick={() => setZoomChoice(stepZoom(zoom, 1))}
+            className="inline-flex size-11 cursor-pointer items-center justify-center rounded-xl border border-line-strong bg-surface-2 text-lg font-bold text-text disabled:opacity-40"
+          >
+            +
+          </button>
+        </div>
+      )}
+      <p id={hintId} className="sr-only">
+        Use the arrow keys to move between seats. Press Enter or Space to select a seat.
+      </p>
+      <div
+        ref={scrollRef}
+        data-testid="seat-scroll"
+        className="overflow-auto"
+        style={{ touchAction: phone ? "pan-x pan-y" : undefined }}
+        onTouchStart={(e) => {
+          if (phone && e.touches.length === 2) pinch.current = { dist: touchDist(e.touches), zoom };
+        }}
+        onTouchMove={(e) => {
+          if (pinch.current && e.touches.length === 2) {
+            setZoomChoice(pinchZoom(pinch.current.zoom, pinch.current.dist, touchDist(e.touches)));
+          }
+        }}
+        onTouchEnd={(e) => {
+          if (e.touches.length < 2) pinch.current = null;
+        }}
+      >
+      <div className="relative mx-auto" style={{ width: LAYOUT_W * clampZoom(zoom), height: LAYOUT_H * clampZoom(zoom) }}>
       <div
         data-testid="seat-layout"
-        className="relative mx-auto"
-        style={{ width: LAYOUT_W, height: LAYOUT_H }}
+        role="group"
+        aria-label="Seats in this block"
+        aria-describedby={hintId}
+        className="absolute left-0 top-0 origin-top-left"
+        style={{ width: LAYOUT_W, height: LAYOUT_H, transform: `scale(${zoom})` }}
       >
         <svg aria-hidden="true" width={LAYOUT_W} height={LAYOUT_H} className="absolute inset-0">
           <circle cx="320" cy="-560" r="600" fill="#1C4632" stroke="#3A7A58" strokeWidth="2" />
@@ -120,7 +207,13 @@ export function SeatLayout({
             return (
               <button
                 key={seat.id}
+                ref={(el) => {
+                  if (el) seatRefs.current.set(seat.id, el);
+                  else seatRefs.current.delete(seat.id);
+                }}
                 type="button"
+                tabIndex={seat.id === activeId ? 0 : -1}
+                onKeyDown={(e) => onSeatKeyDown(e, seat.id)}
                 data-seat={`${seat.row_label}${seat.seat_number}`}
                 data-state={state}
                 aria-label={`Row ${seat.row_label} seat ${seat.seat_number}, ${word}, view ${seat.view_score ?? "unknown"}${seat.restricted_view ? ", restricted by sight screen" : ""}`}
@@ -129,9 +222,12 @@ export function SeatLayout({
                 onClick={() => onSeatClick(seat, state)}
                 onMouseEnter={() => onHoverSeat(seat)}
                 onMouseLeave={() => onHoverSeat(null)}
-                onFocus={() => onHoverSeat(seat)}
+                onFocus={() => {
+                  setActive(seat.id);
+                  onHoverSeat(seat);
+                }}
                 onBlur={() => onHoverSeat(null)}
-                className={`absolute flex items-center justify-center rounded-[7px_7px_4px_4px] border-[1.5px] p-0 text-[12px] font-semibold after:absolute after:-bottom-[5px] after:h-[2px] after:w-[16px] after:rounded after:bg-current after:content-[''] ${STATE_CLASS[state]}`}
+                className={`absolute flex items-center justify-center rounded-[7px_7px_4px_4px] border-[1.5px] p-0 text-[12px] font-semibold before:absolute before:-inset-2 before:content-[''] after:absolute after:-bottom-[5px] after:h-[2px] after:w-[16px] after:rounded after:bg-current after:content-[''] ${STATE_CLASS[state]}`}
                 style={{
                   width: SEAT_W,
                   height: SEAT_H,
@@ -151,6 +247,8 @@ export function SeatLayout({
             );
           }),
         )}
+      </div>
+      </div>
       </div>
     </div>
   );

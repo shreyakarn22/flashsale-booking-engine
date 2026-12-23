@@ -5,13 +5,16 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ApiError } from "@/api/client";
 import { useJoinQueue, useQueuePosition, useQueueStats, useShow } from "@/api/hooks";
+import { formatClock, timerTone } from "@/lib/holdTimer";
 import { getUserId } from "@/lib/identity";
 import { etaSeconds, formatEta, peopleBehind, queueProgress } from "@/lib/queueEta";
 import { QueryError, Skeleton } from "./states";
 import { ErrorStrip } from "./WarningStrip";
 import { useOnline } from "@/lib/useOnline";
+import { useTurnCountdown } from "@/lib/useTurnCountdown";
 
 const count = new Intl.NumberFormat("en-IN");
+const TURN_TONE = { normal: "text-text", warning: "text-warning", danger: "text-danger" } as const;
 
 export function WaitingRoom({ id }: { id: number }) {
   const router = useRouter();
@@ -34,16 +37,23 @@ export function WaitingRoom({ id }: { id: number }) {
   // The server forgot us (admission lapsed or queue cleared): join again.
   const lost = position.error instanceof ApiError && position.error.status === 404;
   useEffect(() => {
-    if (lost) void join.refetch();
+    // Join again, then restart the position polling (it stopped at "admitted").
+    if (lost) void join.refetch().then(() => position.refetch());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lost]);
 
   // Where we started, for the progress bar.
-  const current = position.data ?? join.data ?? null;
+  // After a 404 the position query still holds its old "admitted" answer; do not trust it.
+  const current = (lost ? join.data : (position.data ?? join.data)) ?? null;
   const [start, setStart] = useState<number | null>(null);
   if (start === null && current?.status === "waiting" && current.position) {
     setStart(current.position); // allowed during render: it is this component's own state
   }
+
+  // The turn has a deadline. When it passes, ask the server once: if the
+  // admission lapsed it answers 404 and the effect above joins the line again.
+  const turn = current?.status === "admitted" ? current : null;
+  const turnLeft = useTurnCountdown(turn?.admitted_until, turn?.offsetMs ?? 0, () => void position.refetch());
 
   if (show.isPending) return <Shell><Skeleton className="h-[420px]" /></Shell>;
   if (show.error || !show.data) {
@@ -92,6 +102,15 @@ export function WaitingRoom({ id }: { id: number }) {
           </span>
           <h1 className="font-heading text-4xl font-bold">It&apos;s your turn</h1>
           <p className="text-lg text-muted">Choose your seats now.</p>
+          {turnLeft !== null && (
+            <div
+              role="timer"
+              data-tone={timerTone(turnLeft)}
+              className={`font-heading text-2xl font-bold ${TURN_TONE[timerTone(turnLeft)]}`}
+            >
+              Your turn ends in {formatClock(turnLeft)}
+            </div>
+          )}
           <div className="text-sm text-muted">
             <span className="font-heading text-2xl font-bold text-text">{count.format(seatsLeft)}</span> seats left right now
           </div>
@@ -109,13 +128,19 @@ export function WaitingRoom({ id }: { id: number }) {
           <div aria-live="polite" className="flex flex-col gap-1">
             <span className="text-[13px] text-muted">Your position</span>
             <span data-testid="queue-position" className="font-heading text-[64px] font-bold leading-none">
-              {pos === null ? "…" : count.format(pos)}
+              {pos === null ? (
+                <span role="status" aria-label="Loading your position" className="block">
+                  <Skeleton className="h-16 w-32" />
+                </span>
+              ) : (
+                count.format(pos)
+              )}
             </span>
           </div>
           <div className="flex flex-col gap-1">
             <span className="text-[13px] text-muted">Estimated wait</span>
             <span data-testid="queue-eta" className="font-heading text-2xl font-bold">
-              {pos !== null && admit !== null ? formatEta(etaSeconds(pos, admit)) : "…"}
+              {pos !== null && admit !== null ? formatEta(etaSeconds(pos, admit)) : <Pending label="Loading your wait time" />}
             </span>
             {admit !== null && <span className="text-xs text-faint">We let {admit} fans in every second.</span>}
           </div>
@@ -140,7 +165,7 @@ export function WaitingRoom({ id }: { id: number }) {
             <div className="rounded-[14px] bg-surface-2 p-3">
               <dt className="text-xs text-muted">People behind you</dt>
               <dd className="font-heading text-xl font-bold">
-                {waiting !== null && pos !== null ? count.format(peopleBehind(waiting, pos)) : "…"}
+                {waiting !== null && pos !== null ? count.format(peopleBehind(waiting, pos)) : <Pending label="Loading people behind you" />}
               </dd>
             </div>
           </dl>
@@ -150,6 +175,14 @@ export function WaitingRoom({ id }: { id: number }) {
         </Card>
       )}
     </Shell>
+  );
+}
+
+function Pending({ label }: { label: string }) {
+  return (
+    <span role="status" aria-label={label} className="inline-block align-middle">
+      <Skeleton className="h-5 w-14" />
+    </span>
   );
 }
 

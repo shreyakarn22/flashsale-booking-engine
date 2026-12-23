@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/api/client";
 import type { Apis } from "@/api/interfaces";
 import { createMockApis } from "@/api/mock";
+import { saveHold } from "@/lib/holdStore";
+import { MOCK_SHOWS, mockDetail } from "@/api/mock/fixtures";
 import { renderWithApis } from "@/test-utils";
 import { BookingPage } from "./BookingPage";
 
@@ -13,8 +15,8 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace }) }));
 
 const admitted: Partial<Apis> = {
   queue: {
-    join: async () => ({ status: "admitted", position: null }),
-    status: async () => ({ status: "admitted", position: null }),
+    join: async () => ({ status: "admitted", position: null, admitted_until: null }),
+    status: async () => ({ status: "admitted", position: null, admitted_until: null }),
   },
 };
 
@@ -54,7 +56,7 @@ describe("BookingPage: stadium step", () => {
 
   it("sends a user who is still waiting back to the queue", async () => {
     renderWithApis(<BookingPage id={1} />, {
-      queue: { join: async () => ({ status: "waiting", position: 5 }), status: async () => ({ status: "waiting", position: 5 }) },
+      queue: { join: async () => ({ status: "waiting", position: 5, admitted_until: null }), status: async () => ({ status: "waiting", position: 5, admitted_until: null }) },
     });
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/matches/1/queue"));
   });
@@ -162,5 +164,62 @@ describe("BookingPage: block step", () => {
     renderWithApis(<BookingPage id={1} />, { ...admitted, seats });
     await openBlock(user);
     expect(await screen.findByText(/Seat holds temporarily unavailable/)).toBeInTheDocument();
+  });
+});
+
+describe("BookingPage: loading skeletons", () => {
+  const pendingSeats = { map: () => new Promise<never>(() => {}) };
+
+  it("block step: a skeleton, not an empty layout, while the seat map loads", async () => {
+    const user = userEvent.setup();
+    renderWithApis(<BookingPage id={1} />, { ...admitted, seats: pendingSeats });
+    await openBlock(user);
+    expect(screen.getByRole("status", { name: "Loading seats" })).toBeInTheDocument();
+    expect(screen.queryByTestId("seat-layout")).toBeNull();
+  });
+
+  it("a restored hold shows a skeleton, never a card with no seats and a total of 0", async () => {
+    saveHold(1, { token: "t1", seatIds: [1, 2], expiresAtMs: Date.now() + 200_000, offsetMs: 0, createdAtMs: Date.now() });
+    renderWithApis(<BookingPage id={1} />, { ...admitted, seats: pendingSeats });
+    await screen.findByRole("list", { name: "Blocks, best view first" });
+    expect(screen.getByRole("status", { name: "Loading your held seats" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Held for you" })).toBeNull();
+  });
+});
+
+describe("BookingPage: layout_key", () => {
+  it("an unknown layout_key keeps the block list working and says the map is missing", async () => {
+    const shows = {
+      list: async () => MOCK_SHOWS,
+      detail: async () => ({ ...mockDetail(MOCK_SHOWS[0]), layout_key: "no-such-ground" }),
+    };
+    renderWithApis(<BookingPage id={1} />, { ...admitted, shows });
+    expect(await screen.findByRole("list", { name: "Blocks, best view first" })).toBeInTheDocument();
+    expect(screen.getByText(/stadium map isn.t available/i)).toBeInTheDocument();
+  });
+});
+
+describe("BookingPage: live seat map", () => {
+  it("shows Live once the stream is open, and a change from someone else appears without a poll", async () => {
+    const user = userEvent.setup();
+    const apis = createMockApis();
+    renderWithApis(<BookingPage id={1} />, { ...admitted, ...apis });
+    await openBlock(user);
+    expect(await screen.findByText("Live")).toBeInTheDocument();
+
+    expect(seatBtn("B3")).not.toHaveAccessibleName(/held by someone else/i);
+    // Someone else holds B3 (seat id 10): the stream says so.
+    await apis.holds.create({ showId: 1, seatIds: [10], userId: "u-other001", idempotencyKey: "other" });
+    await waitFor(() => expect(seatBtn("B3")).toHaveAccessibleName(/held/i));
+  });
+
+  it("does not say Live when the stream is down: it says the map is polled", async () => {
+    const user = userEvent.setup();
+    const base = createMockApis();
+    const seats = { map: base.seats.map, stream: () => () => {} }; // never opens
+    renderWithApis(<BookingPage id={1} />, { ...admitted, seats });
+    await openBlock(user);
+    expect(await screen.findByText(/Connecting\. Updating every 3 s/)).toBeInTheDocument();
+    expect(screen.queryByText("Live")).not.toBeInTheDocument();
   });
 });

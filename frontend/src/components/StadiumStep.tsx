@@ -5,9 +5,9 @@ import { blockAllIn, blockFill, levelLabel, priceBands, SOLD_OUT_COLOR } from "@
 import { dimReason } from "@/lib/bestView";
 import { formatInr } from "@/lib/money";
 import { blockShape, getVenueLayout } from "@/venues/ipl-bowl";
+import { MapUnavailable } from "./states";
 import { StadiumMap } from "./StadiumMap";
 
-const LAYOUT_KEY = "ipl-bowl";
 
 interface StadiumStepProps {
   show: ShowDetailOut;
@@ -24,13 +24,13 @@ interface StadiumStepProps {
 }
 
 const chip = (on: boolean) =>
-  `inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border px-3.5 text-[15px] font-semibold text-text ${
-    on ? "border-accent bg-accent text-bg" : "border-line-strong bg-surface-2"
+  `inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border px-3.5 text-[15px] font-semibold ${
+    on ? "border-accent bg-accent text-bg" : "border-line-strong bg-surface-2 text-text"
   }`;
 
 export function StadiumStep(p: StadiumStepProps) {
   const { show, seats, together, budget } = p;
-  const layout = getVenueLayout(LAYOUT_KEY);
+  const layout = getVenueLayout(show.layout_key);
   const bands = priceBands(show.blocks);
   const hoveredBlock = show.blocks.find((b) => b.block_code === p.hovered) ?? null;
   const list = show.blocks
@@ -45,6 +45,7 @@ export function StadiumStep(p: StadiumStepProps) {
     <main className="mx-auto flex max-w-[1240px] flex-wrap items-start gap-6 px-6 pb-14 pt-7">
       <section className="flex min-w-0 flex-[999_1_620px] flex-col gap-3.5 rounded-[20px] border border-line bg-surface-1 p-5">
         <h1 className="font-heading text-xl font-semibold">Pick a block</h1>
+        {!layout && <MapUnavailable />}
         {layout && (
           <StadiumMap
             layout={layout}

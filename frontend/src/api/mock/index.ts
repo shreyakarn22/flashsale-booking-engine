@@ -1,5 +1,5 @@
 import { ApiError } from "../client";
-import type { Apis } from "../interfaces";
+import type { Apis, SeatStreamHandlers } from "../interfaces";
 import type { AttemptOut, BookingOut, PaymentOut, SeatMapOut } from "../types";
 import { MOCK_BLOCKS, MOCK_SHOWS, MOCK_STATS, mockDetail } from "./fixtures";
 import { buildMockSeats } from "./seats";
@@ -29,14 +29,35 @@ export function createMockApis(): Apis {
   const attemptOwner = new Map<string, string>(); // attempt id -> payment id
   const bookings = new Map<string, BookingOut>();
 
+  // Live seat stream (same messages as the backend's SSE): who is listening.
+  const streams = new Set<SeatStreamHandlers>();
+  const emit = (status: "held" | "available" | "booked", ids: number[]) => {
+    if (ids.length === 0) return;
+    streams.forEach((h) => h.onSeats({ type: "seats", show_id: 1, status, seat_ids: ids }));
+  };
+
   const sweep = () => {
     const now = Date.now();
+    const freed: number[] = [];
     for (const [id, h] of heldBy) {
       if (h.expiresAt <= now) {
         heldBy.delete(id);
         holds.delete(h.token);
+        freed.push(id);
       }
     }
+    emit("available", freed);
+  };
+
+  const snapshot = (): SeatMapOut => {
+    sweep();
+    return {
+      holds_known: true,
+      seats: seats.map((s) => ({
+        ...s,
+        status: heldBy.has(s.id) ? "held" : s.status,
+      })),
+    };
   };
 
   return {
@@ -50,22 +71,33 @@ export function createMockApis(): Apis {
     },
     queueStats: { get: async () => MOCK_STATS },
     seats: {
-      map: async (): Promise<SeatMapOut> => {
-        sweep();
-        return {
-          holds_known: true,
-          seats: seats.map((s) => ({
-            ...s,
-            status: heldBy.has(s.id) ? "held" : s.status,
-          })),
+      map: async () => snapshot(),
+      stream: (_showId, h) => {
+        let closed = false;
+        const listener: SeatStreamHandlers = {
+          onOpen: () => h.onOpen(),
+          onSnapshot: (m) => h.onSnapshot(m),
+          onSeats: (c) => h.onSeats(c),
+          onError: () => h.onError(),
+        };
+        // Like a real connection: open, then the snapshot, then changes.
+        setTimeout(() => {
+          if (closed) return;
+          h.onOpen();
+          h.onSnapshot(snapshot());
+          streams.add(listener);
+        }, 0);
+        return () => {
+          closed = true;
+          streams.delete(listener);
         };
       },
     },
     queue: {
-      join: async () => ({ status: queuePos > 0 ? "waiting" : "admitted", position: queuePos || null }),
+      join: async () => ({ status: queuePos > 0 ? "waiting" : "admitted", position: queuePos || null, admitted_until: queuePos > 0 ? null : new Date(Date.now() + 120000).toISOString() }),
       status: async () => {
         queuePos = Math.max(0, queuePos - 1);
-        return { status: queuePos > 0 ? "waiting" : "admitted", position: queuePos || null };
+        return { status: queuePos > 0 ? "waiting" : "admitted", position: queuePos || null, admitted_until: queuePos > 0 ? null : new Date(Date.now() + 120000).toISOString() };
       },
     },
     holds: {
@@ -93,6 +125,7 @@ export function createMockApis(): Apis {
         const token = `mock-hold-${++tokenN}`;
         const expiresAt = Date.now() + HOLD_TTL_MS;
         seatIds.forEach((id) => heldBy.set(id, { token, expiresAt }));
+        emit("held", seatIds);
         holds.set(token, { userId, seatIds });
         keys.set(idempotencyKey, token);
         return {
@@ -104,6 +137,7 @@ export function createMockApis(): Apis {
         const h = holds.get(token);
         h?.seatIds.forEach((id) => heldBy.delete(id));
         holds.delete(token);
+        emit("available", h?.seatIds ?? []);
       },
     },
     payments: {
@@ -182,6 +216,7 @@ export function createMockApis(): Apis {
           heldBy.delete(id);
         });
         holds.delete(p.holdToken);
+        emit("booked", p.seatIds);
         const booking = buildBooking(p);
         bookings.set(booking.id, booking);
         p.out.status = "succeeded";

@@ -18,3 +18,11 @@ export type AttemptOut = components["schemas"]["AttemptOut"];
 export type BookingOut = components["schemas"]["BookingOut"];
 export type OrderSeatOut = components["schemas"]["OrderSeatOut"];
 export type MockOutcome = components["schemas"]["MockCompletion"]["outcome"];
+
+/** One `seats` event on the live stream (backend: services/seat_events.py). */
+export interface SeatChange {
+  type: "seats";
+  show_id: number;
+  status: components["schemas"]["SeatStatus"];
+  seat_ids: number[];
+}

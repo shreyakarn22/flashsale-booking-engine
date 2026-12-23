@@ -6,6 +6,7 @@ import { formatInr } from "@/lib/money";
 import { bestViewCut, isBestView, type SeatUiState } from "@/lib/seatState";
 import { blockShape, getVenueLayout } from "@/venues/ipl-bowl";
 import { SeatLayout, SeatLegend } from "./SeatLayout";
+import { Skeleton } from "./states";
 import { StadiumMap } from "./StadiumMap";
 
 interface BlockStepProps {
@@ -24,12 +25,16 @@ interface BlockStepProps {
   onBestHere: () => void;
   onBack: () => void;
   statusText: string;
+  /** True only while the stream is open: shows the green dot. */
+  statusLive?: boolean;
+  /** The seat map has not arrived yet. */
+  seatsLoading?: boolean;
   aside: React.ReactNode; // selection card or Held for you card
   banners: React.ReactNode;
 }
 
 export function BlockStep(p: BlockStepProps) {
-  const layout = getVenueLayout("ipl-bowl");
+  const layout = getVenueLayout(p.show.layout_key);
   const straight = layout ? !!blockShape(layout, p.block.block_code)?.straight : false;
   const cut = bestViewCut(p.blockSeats);
   const hs = p.hoverSeat;
@@ -85,6 +90,11 @@ export function BlockStep(p: BlockStepProps) {
             Highlight best views
           </label>
         </div>
+        {p.seatsLoading ? (
+          <div role="status" aria-label="Loading seats">
+            <Skeleton className="h-[392px]" />
+          </div>
+        ) : (
         <SeatLayout
           seats={p.blockSeats}
           straight={straight}
@@ -95,10 +105,14 @@ export function BlockStep(p: BlockStepProps) {
           onSeatClick={p.onSeatClick}
           onHoverSeat={p.onHoverSeat}
         />
+        )}
         <div data-testid="seat-info" aria-live="polite" className="min-h-[52px] rounded-[14px] border border-line-strong bg-surface-2 px-4 py-3 text-sm text-muted">
           {info}
         </div>
-        <span className="text-xs text-faint">{p.statusText}</span>
+        <span className={`flex items-center gap-1.5 text-xs ${p.statusLive ? "text-success" : "text-faint"}`} role="status">
+          {p.statusLive && <span aria-hidden className="pulse inline-block size-2 rounded-full bg-success" />}
+          {p.statusText}
+        </span>
       </section>
 
       <aside className="flex min-w-[300px] flex-[1_1_340px] flex-col gap-4">

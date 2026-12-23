@@ -6,6 +6,7 @@ const base = {
   seats_total: 500,
   sale_opens_at: null,
   waiting_count: null,
+  layout_key: "ipl-bowl",
 } as const;
 
 export const MOCK_SHOWS: ShowOut[] = [

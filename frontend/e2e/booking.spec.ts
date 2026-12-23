@@ -34,9 +34,11 @@ test("seat conflict: someone takes a seat first and the page suggests a neighbou
   await seat(page, "B", 3).click();
   await seat(page, "B", 4).click();
   await takeSeatAsSomeoneElse(page, 2, "B", 4);
-  await page.getByRole("button", { name: /^Hold \d seats? for 5 min$/ }).click();
 
-  await expect(page.getByText(/next to it is free/).first()).toBeVisible();
+  // The live stream tells the page at once (no Hold click needed): the taken
+  // seat leaves my selection and the nearest free neighbour is offered.
+  await expect(page.getByText(/Someone just took B4\. .* next to it is free/).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Your seats" })).toContainText("1 seat");
   await expect(page.getByRole("region", { name: "Held for you" })).toHaveCount(0);
 });
 

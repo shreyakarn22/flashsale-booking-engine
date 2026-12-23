@@ -8,13 +8,14 @@ import { usePayment, useSeatMap, useShow } from "@/api/hooks";
 import { mapHoldError } from "@/lib/errors";
 import { formatClock } from "@/lib/holdTimer";
 import { formatInr } from "@/lib/money";
-import { completePayment, preparePayment } from "@/lib/payFlow";
+import { completePayment, openPayment } from "@/lib/payFlow";
 import { clearPayment } from "@/lib/payRetry";
 import { mapPayment } from "@/lib/paymentState";
 import { useHold } from "@/lib/useHold";
 import { EXPIRED_TOAST } from "./BookingPage";
 import { HeldCard } from "./HeldCard";
 import { useToasts } from "./Toasts";
+import { HeldSkeleton, Skeleton } from "./states";
 import { ErrorStrip } from "./WarningStrip";
 
 const METHODS = ["UPI", "Card", "Net banking"] as const; // mock: the method changes nothing
@@ -92,7 +93,8 @@ export function PayScreen({ id }: { id: number }) {
   /** POST /payments with the stored key: new payment, replay after a refresh, or a retry attempt. */
   async function prepare(token: string): Promise<boolean> {
     try {
-      const out = await preparePayment(payments, token);
+      // A stored payment is read with GET (keeps a failure banner after a refresh).
+      const out = await openPayment(payments, token);
       setAmountPaise(out.amountPaise);
       setPaymentId(out.paymentId);
       setRun((r) => r + 1);
@@ -142,13 +144,9 @@ export function PayScreen({ id }: { id: number }) {
     setStarting(true);
     setError(null);
     try {
-      let id2 = paymentId;
-      if (uiState === "retry") {
-        // Same key and body: the backend adds an attempt under the same payment.
-        const out = await preparePayment(payments, holdToken);
-        id2 = out.paymentId;
-      }
-      await completePayment(payments, id2, demoFail);
+      // Re-reads the payment first; if the sweeper failed the attempt, it POSTs
+      // again (same key and body) for a new attempt, then completes it.
+      await completePayment(payments, paymentId, demoFail, holdToken);
       setSubmitted(true);
       setRun((r) => r + 1);
     } catch (err) {
@@ -257,8 +255,12 @@ export function PayScreen({ id }: { id: number }) {
                 <span>Total</span>
                 {amount !== null ? (
                   <span className="font-heading text-lg font-bold">{formatInr(amount)}</span>
+                ) : uiState === "prepare_failed" ? (
+                  <span className="text-muted">Not available</span>
                 ) : (
-                  <span className="text-muted">{uiState === "prepare_failed" ? "Not available" : "Getting your total…"}</span>
+                  <span role="status" aria-label="Getting your total">
+                    <Skeleton className="h-6 w-24" />
+                  </span>
                 )}
               </div>
             </div>
@@ -302,7 +304,8 @@ export function PayScreen({ id }: { id: number }) {
       </section>
 
       <aside className="flex min-w-[300px] flex-[1_1_340px] flex-col gap-4">
-        {hold && remaining !== null && !terminal && (
+        {hold && remaining !== null && !terminal && map.isPending && <HeldSkeleton />}
+        {hold && remaining !== null && !terminal && !map.isPending && (
           <HeldCard
             seats={heldSeats}
             block={show.data?.blocks.find((b) => b.block_code === heldSeats[0]?.block_code) ?? null}

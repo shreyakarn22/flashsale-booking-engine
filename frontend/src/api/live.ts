@@ -1,4 +1,5 @@
 import { apiFetch, apiFetchWithMeta } from "./client";
+import { parseSeatChange } from "@/lib/seatEvents";
 import type { Apis } from "./interfaces";
 import type {
   BookingOut,
@@ -28,11 +29,35 @@ export const liveApis: Apis = {
   },
   seats: {
     map: (id) => apiFetch<SeatMapOut>(`/shows/${id}/seats`),
+    stream: (id, h) => {
+      // EventSource sends no custom headers and reconnects by itself; the
+      // reconnect policy lives in lib/seatStream.ts, so close on every error.
+      const es = new EventSource(`/api/shows/${id}/seats/stream`);
+      es.onopen = () => h.onOpen();
+      es.onerror = () => h.onError();
+      es.addEventListener("snapshot", (e) => {
+        try {
+          h.onSnapshot(JSON.parse((e as MessageEvent<string>).data) as SeatMapOut);
+        } catch {
+          h.onError();
+        }
+      });
+      es.addEventListener("seats", (e) => {
+        const change = parseSeatChange((e as MessageEvent<string>).data);
+        if (change) h.onSeats(change);
+      });
+      return () => es.close();
+    },
   },
   queue: {
-    join: (id, userId) => apiFetch<QueueOut>(`/shows/${id}/queue`, json({ user_id: userId })),
-    status: (id, userId) =>
-      apiFetch<QueueOut>(`/shows/${id}/queue/${encodeURIComponent(userId)}`),
+    join: async (id, userId) => {
+      const { data, serverDate } = await apiFetchWithMeta<QueueOut>(`/shows/${id}/queue`, json({ user_id: userId }));
+      return { ...data, serverDate };
+    },
+    status: async (id, userId) => {
+      const { data, serverDate } = await apiFetchWithMeta<QueueOut>(`/shows/${id}/queue/${encodeURIComponent(userId)}`);
+      return { ...data, serverDate };
+    },
   },
   holds: {
     create: async ({ showId, seatIds, userId, idempotencyKey }) => {

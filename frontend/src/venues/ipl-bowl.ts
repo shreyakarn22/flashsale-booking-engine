@@ -33,8 +33,8 @@ const IPL_BOWL: VenueLayout = {
 
 const LAYOUTS: Record<string, VenueLayout> = { "ipl-bowl": IPL_BOWL };
 
-export function getVenueLayout(key: string): VenueLayout | null {
-  return LAYOUTS[key] ?? null;
+export function getVenueLayout(key: string | null | undefined): VenueLayout | null {
+  return key ? (LAYOUTS[key] ?? null) : null;
 }
 
 export interface BlockShape {

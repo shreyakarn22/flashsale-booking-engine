@@ -8,6 +8,8 @@ describe("getVenueLayout", () => {
   });
   it("returns null for an unknown layout key", () => {
     expect(getVenueLayout("nope")).toBeNull();
+    expect(getVenueLayout(null)).toBeNull();
+    expect(getVenueLayout(undefined)).toBeNull();
   });
 });
 

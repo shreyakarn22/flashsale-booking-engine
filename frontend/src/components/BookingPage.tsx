@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useAdmission, useSeatMap, useShow } from "@/api/hooks";
+import { useAdmission, useLiveSeatMap, useShow } from "@/api/hooks";
 import type { SeatOut } from "@/api/types";
 import { describeRun, findBestAcrossBlocks, findBestRun } from "@/lib/bestView";
 import { levelLabel } from "@/lib/blocks";
@@ -10,13 +10,14 @@ import { mapHoldError } from "@/lib/errors";
 import { getUserId } from "@/lib/identity";
 import { lostSeats, MAX_SEATS, nearestFreeSeat, seatLabel, toggleSeat } from "@/lib/selection";
 import type { SeatUiState } from "@/lib/seatState";
+import { seatStatusText } from "@/lib/seatStream";
 import { useHold } from "@/lib/useHold";
 import { useOnline } from "@/lib/useOnline";
 import { BlockStep } from "./BlockStep";
 import { HeldCard } from "./HeldCard";
 import { SelectionCard } from "./SelectionCard";
 import { StadiumStep } from "./StadiumStep";
-import { QueryError, Skeleton } from "./states";
+import { HeldSkeleton, QueryError, Skeleton } from "./states";
 import { useToasts } from "./Toasts";
 import { ErrorStrip, WarningStrip } from "./WarningStrip";
 
@@ -28,7 +29,7 @@ export function BookingPage({ id }: { id: number }) {
   const toasts = useToasts();
   const online = useOnline();
   const show = useShow(id);
-  const map = useSeatMap(id);
+  const map = useLiveSeatMap(id);
   const [userId] = useState(() => getUserId());
 
   const [step, setStep] = useState<"stadium" | "block">("stadium");
@@ -240,6 +241,9 @@ export function BookingPage({ id }: { id: number }) {
 
   const heldCard =
     hold && remaining !== null ? (
+      map.isPending ? (
+        <HeldSkeleton />
+      ) : (
       <HeldCard
         seats={heldSeats}
         block={data.blocks.find((b) => b.block_code === (heldSeats[0]?.block_code ?? "")) ?? null}
@@ -248,6 +252,7 @@ export function BookingPage({ id }: { id: number }) {
         onRelease={releaseNow}
         releasing={releasing}
       />
+      )
     ) : null;
 
   const banners = (
@@ -262,7 +267,7 @@ export function BookingPage({ id }: { id: number }) {
   );
   const hasBanner =
     !online || !!notice || (!!map.data && !holdsKnown) || (!!map.error && !map.data);
-  const statusText = map.isError ? "Seat map not updating" : "Updating every 3 s";
+  const statusText = seatStatusText(map.streamStatus, map.isError);
 
   if (step === "block" && block) {
     return (
@@ -282,6 +287,8 @@ export function BookingPage({ id }: { id: number }) {
         onBestHere={bestHere}
         onBack={() => setStep("stadium")}
         statusText={statusText}
+        statusLive={map.streamStatus === "live"}
+        seatsLoading={map.isPending}
         banners={banners}
         aside={
           heldCard ?? (

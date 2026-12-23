@@ -1,6 +1,7 @@
 // One interface per API group. Each has a live and a mock implementation.
 import type {
   BookingOut,
+  SeatChange,
   HoldCreated,
   MockOutcome,
   PaymentCreated,
@@ -21,14 +22,33 @@ export interface QueueStatsApi {
   get(showId: number): Promise<QueueStatsOut>;
 }
 
+export interface SeatStreamHandlers {
+  /** The connection is open (not yet the first data). */
+  onOpen(): void;
+  /** The whole seat map; always the first event after a (re)connect. */
+  onSnapshot(map: SeatMapOut): void;
+  /** One change: these seats are now held / available / booked. */
+  onSeats(change: SeatChange): void;
+  /** The connection failed or ended. The caller closes it and reconnects. */
+  onError(): void;
+}
+
 export interface SeatsApi {
   map(showId: number): Promise<SeatMapOut>;
+  /**
+   * Live seat map over SSE. Returns a function that closes the connection.
+   * Optional: an implementation without it is simply polled.
+   */
+  stream?(showId: number, handlers: SeatStreamHandlers): () => void;
 }
+
+/** QueueOut plus the response's Date header, to correct the turn countdown for a wrong local clock. */
+export type QueueStatus = QueueOut & { serverDate?: string | null };
 
 export interface QueueApi {
   /** Safe to repeat: joining again returns the same place. */
-  join(showId: number, userId: string): Promise<QueueOut>;
-  status(showId: number, userId: string): Promise<QueueOut>;
+  join(showId: number, userId: string): Promise<QueueStatus>;
+  status(showId: number, userId: string): Promise<QueueStatus>;
 }
 
 export interface CreateHoldInput {

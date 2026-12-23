@@ -10,11 +10,9 @@ import { statusView } from "@/lib/status";
 import { formatMatchWhen } from "@/lib/time";
 import { blockShape, getVenueLayout } from "@/venues/ipl-bowl";
 import { StadiumMap } from "./StadiumMap";
-import { QueryError, Skeleton } from "./states";
+import { MapUnavailable, QueryError, Skeleton } from "./states";
 import { TeamBadge } from "./TeamBadge";
 
-// The API does not send layout_key yet; every seeded venue uses this layout.
-const LAYOUT_KEY = "ipl-bowl";
 const count = new Intl.NumberFormat("en-IN");
 
 export function MatchPage({ id, now }: { id: number; now?: Date }) {
@@ -56,7 +54,7 @@ function MatchView(props: { show: ShowDetailOut; waiting: number | null; admitPe
   const { show, waiting, admitPerSecond, now } = props;
   const [priceFilter, setPriceFilter] = useState<number | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
-  const layout = getVenueLayout(LAYOUT_KEY);
+  const layout = getVenueLayout(show.layout_key);
   const bands = priceBands(show.blocks);
   const hoveredBlock = show.blocks.find((b) => b.block_code === hovered) ?? null;
   const v = statusView(show, now);
@@ -101,6 +99,7 @@ function MatchView(props: { show: ShowDetailOut; waiting: number | null; admitPe
               <PriceChip key={b.paise} label={formatInr(b.paise)} color={b.color} on={priceFilter === b.paise} onClick={() => setPriceFilter(b.paise)} />
             ))}
           </div>
+          {!layout && <MapUnavailable />}
           {layout && (
             <StadiumMap
               layout={layout}

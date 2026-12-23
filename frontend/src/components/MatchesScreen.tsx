@@ -155,7 +155,7 @@ function DateChip(p: { label: string; dow: string; day: string; on: boolean; onC
         p.on ? "border-accent bg-accent text-bg" : "border-line-strong bg-surface-1 text-text"
       }`}
     >
-      <span className="text-[11px] uppercase tracking-[0.08em] opacity-80">{p.dow}</span>
+      <span className="text-[11px] uppercase tracking-[0.08em] opacity-80">{p.dow}</span>{" "}
       <span className="font-heading text-xl font-semibold">{p.day}</span>
     </button>
   );

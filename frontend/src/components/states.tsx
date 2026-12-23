@@ -4,7 +4,7 @@ import Link from "next/link";
 import { errorKind } from "@/api/client";
 
 export function Skeleton({ className = "" }: { className?: string }) {
-  return <div className={`pulse rounded-2xl bg-surface-2 ${className}`} />;
+  return <div aria-hidden="true" className={`pulse rounded-2xl bg-surface-2 ${className}`} />;
 }
 
 export function ServerError({ onRetry }: { onRetry: () => void }) {
@@ -38,4 +38,22 @@ export function NotFoundState() {
 /** 404 -> "Match not found"; anything else -> "Can't reach the server". */
 export function QueryError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   return errorKind(error) === "not_found" ? <NotFoundState /> : <ServerError onRetry={onRetry} />;
+}
+
+/** Shown instead of the stadium map when the API's layout_key is missing or unknown. */
+export function MapUnavailable() {
+  return (
+    <p role="note" className="rounded-[14px] border border-line-strong bg-surface-2 px-4 py-3 text-sm text-muted">
+      The stadium map isn&apos;t available for this venue.
+    </p>
+  );
+}
+
+/** Stands in for the Held for you card while the seat map it is built from loads. */
+export function HeldSkeleton() {
+  return (
+    <div role="status" aria-label="Loading your held seats">
+      <Skeleton className="h-[280px] rounded-[20px]" />
+    </div>
+  );
 }

@@ -63,6 +63,20 @@ describe("MatchPage", () => {
     expect(blocks(container).filter((b) => b.dataset.dimmed === "true")).toHaveLength(0);
   });
 
+  it("draws the map from the API's layout_key; an unknown or missing key shows a note, not a wrong map", async () => {
+    for (const key of ["no-such-ground", null]) {
+      const shows = {
+        list: async () => MOCK_SHOWS,
+        detail: async () => ({ ...mockDetail(MOCK_SHOWS[0]), layout_key: key }),
+      };
+      const r = renderWithApis(<MatchPage id={1} now={NOW} />, { shows });
+      await screen.findByRole("heading", { level: 1 });
+      expect(blocks(r.container)).toHaveLength(0);
+      expect(screen.getByText(/stadium map isn.t available/i)).toBeInTheDocument();
+      r.unmount();
+    }
+  });
+
   it("shows block info on hover and on focus, and a hint at rest", async () => {
     const { container } = await loaded();
     const user = userEvent.setup();

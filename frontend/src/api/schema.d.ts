@@ -72,6 +72,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/shows/{show_id}/seats/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Live seat map (Server-Sent Events) */
+        get: operations["stream_seats_shows__show_id__seats_stream_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bookings": {
         parameters: {
             query?: never;
@@ -274,7 +291,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "pending" | "succeeded" | "failed";
+            status: "pending" | "succeeded" | "failed" | "needs_refund";
             /**
              * Created At
              * Format: date-time
@@ -526,6 +543,8 @@ export interface components {
             status: components["schemas"]["QueueState"];
             /** Position */
             position: number | null;
+            /** Admitted Until */
+            admitted_until: string | null;
         };
         /**
          * QueueState
@@ -611,6 +630,8 @@ export interface components {
             seats_left: number;
             /** Waiting Count */
             waiting_count: number | null;
+            /** Layout Key */
+            layout_key: string | null;
             /** Booking Fee Bps */
             booking_fee_bps: number;
             /** Blocks */
@@ -650,6 +671,8 @@ export interface components {
             seats_left: number;
             /** Waiting Count */
             waiting_count: number | null;
+            /** Layout Key */
+            layout_key: string | null;
         };
         /**
          * ShowStatus
@@ -818,6 +841,55 @@ export interface operations {
             };
             /** @description show_id is not an integer */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    stream_seats_shows__show_id__seats_stream_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                show_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `snapshot` (a SeatMapOut), then `seats` changes: {"type": "seats", "show_id": 1, "status": "held" | "available" | "booked", "seat_ids": [4, 5]} */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
+                };
+            };
+            /** @description Unknown show */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description show_id is not an integer */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Redis is unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
