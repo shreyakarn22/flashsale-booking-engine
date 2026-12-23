@@ -108,5 +108,53 @@
 ### Open questions
 1. Should the backend expose a hold-status endpoint? (carried over)
 
+## D4 (live seats, turn countdown, mobile, keyboard, axe, skeletons) - built, not committed
+
+### Done
+- `npm run gen:api` on the C2 schema; mocks and tests updated for `admitted_until` and `layout_key`.
+- Pay bug 1: `completePayment` re-reads the payment; if it is `awaiting_retry` (the sweeper failed the attempt after 120 s) it POSTs again with the same key and body, then completes the new attempt. The Retry click uses the same path (the old retry branch in `PayScreen` is gone).
+- Pay bug 2: `openPayment` reads a stored payment with `GET /payments/{id}` on open (no POST), so a refresh after a failure shows the failure banner and Retry. It POSTs only when nothing is stored or the GET says 404. Other GET errors are shown, not hidden.
+- Live seat map: `GET /shows/{id}/seats/stream` through `SeatsApi.stream`. `lib/seatStream.ts` keeps the connection alive (backoff 1, 2, 4, 8 s, then 8 s), falls back to 3 s polling after 3 failed connects in a row and keeps retrying SSE. `lib/seatEvents.ts` applies deltas (`booked` is final). Status text: "Live" only while the stream is open; otherwise "Connecting/Reconnecting. Updating every 3 s" or "Updating every 3 s".
+- Seat stream through Next: **the generic `/api` rewrite buffers the stream** (measured, see below). Fixed with a route handler `src/app/api/shows/[id]/seats/stream/route.ts` and by moving the rewrite to the `fallback` phase in `next.config.ts` (a plain rewrite array runs before dynamic routes, so the handler never ran).
+- Waiting room turn countdown from `admitted_until` ("Your turn ends in m:ss", amber/red like holds), corrected by the `Date` header (`QueueApi` now returns `serverDate`). When it reaches 0 the page asks the server once; a 404 puts the user back in line.
+- `layout_key` from the API for the match page, the stadium step and the block step. An unknown or missing key shows "The stadium map isn't available for this venue." and the block list still works.
+- Mobile (< 768 px): seat layout scrolls inside its own box and zooms (buttons + two-finger pinch, 0.6x to 1.8x, starts at 1.4x so seat centres are >= 44 px apart); Held for you is a bottom sheet (timer and Pay always visible, "Show details" for seats and Release).
+- Keyboard: roving tabindex (one seat in the tab order), arrows move by row and by x position, Home/End, Enter/Space toggle, 2 px accent focus ring. Screen-reader hint on the seat group.
+- axe (`@axe-core/playwright`, `e2e/a11y.spec.ts`) on Matches, Match page, stadium step, block step, with a hold, pay page, ticket, waiting room. First run found real problems, now fixed: team badge text contrast (new `lib/contrast.ts`, RCB colour darkened a little), selected budget chip text colour, date chips whose visible text did not match their label.
+- Skeletons added: seat layout while the map loads, Held for you card while its seats load (it used to show 0 seats and a total of 0), pay total, waiting-room position / wait time / people behind. `Skeleton` is `aria-hidden`; each wrapper has `role=status` and a label.
+
+### Seat stream through the Next proxy: measured (show 6, throwaway user, hold then release, my own timing script)
+Times are seconds from just before the hold/release request was sent to the event reaching the client (so they include the request itself).
+| Path | Accept-Encoding | Snapshot | After the hold | After the release |
+|---|---|---|---|---|
+| Direct to the backend (:8000) | none | 0.06 s | 0.06 s | 0.01 s |
+| Through Next dev, rewrite only | none | 0.09 s | 0.13 s | 0.01 s |
+| Through Next dev, rewrite only | gzip (what a browser sends) | **nothing in 20 s** | **nothing** | **nothing** |
+| Direct to the backend | gzip | 0.06 s | 0.03 s | 0.03 s |
+| Through Next dev, route handler | gzip | 0.09 s | 0.03 s | 0.00 s |
+One run each, not averaged. Not measured: `next start` (production build). The handler sets `no-transform`, so it should behave the same, but I did not run it.
+
+### Tests
+- Unit: 43 files, 332 tests (240 before). `npm run lint`, `npx tsc --noEmit`, `npm run build` pass.
+- Playwright, one worker: 13 passed, 1 skipped (`live.spec.ts`, needs `E2E_LIVE=1`; not run). With the default parallel workers on this machine, 3 payment-step tests timed out once (all pass alone and serially); I did not change the config.
+- Changed on purpose: the e2e "seat conflict" test no longer clicks Hold. With the live stream the page drops the taken seat and offers the neighbour at once. The 409-on-hold path is still covered by the unit test in `BookingPage.test.tsx`.
+
+### Decisions (draft: docs/decisions/012-frontend-live-seats.md)
+- A delta never makes the map look "newer than my hold" (it keeps `dataUpdatedAt`), except a delta that takes a held seat away. Otherwise a stray event could trigger a false "hold lost".
+- The stream is opened by the booking page only. The pay page keeps polling (fewer connections).
+
+### Things to know / not done
+- **`frontend/src/lib/` has never been committed.** The root `.gitignore` has a `lib/` rule (line 17, from the Python template) that also matches `frontend/src/lib`. `git ls-files frontend/src/lib` is empty. The commit block uses `git add -f`; the proper fix is a `!frontend/src/lib/` line in `.gitignore` (not changed, outside the slice).
+- Pinch zoom is covered by a unit test of the maths only; I did not test it on a real touch device. Zoom buttons, scroll and the sheet are covered in Playwright (Chromium, 390 x 844 viewport).
+- No stale-connection watchdog: EventSource does not expose heartbeat comments, so a connection that silently dies is only noticed when the browser reports an error.
+- The turn countdown is on the waiting room only, not on the booking page.
+- A "x" on a held seat chip, a hold-status endpoint and the "filling fast" block badge are still not built (D2 notes).
+- `next dev` edited `tsconfig.json` (added a `.next-sse` include) during my proxy test; I reverted it. If `git diff frontend/tsconfig.json` shows more than line endings, that is why.
+
+### Open questions
+1. Should the backend expose a hold-status endpoint? (carried over)
+2. Should `.gitignore` get `!frontend/src/lib/`?
+
 ## Next
-- D4: SSE live seats, `admitted_until` turn countdown (backend C2, regenerate schema), mobile layouts, keyboard seat navigation, accessibility pass.
+- Real-device check of pinch zoom and the bottom sheet; `next start` check of the stream; run `E2E_LIVE=1` live smoke test.
+- Frontend polish backlog: per-seat release, filling-fast badges.
